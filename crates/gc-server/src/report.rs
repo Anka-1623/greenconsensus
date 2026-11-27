@@ -1,0 +1,455 @@
+//! Instant PDF reports (A4) built from the live simulation state. DejaVu Sans is embedded for Turkish text.
+
+use gc_core::consensus::{p_fail, ExperimentResult};
+use gc_core::rapl;
+use gc_core::sim::{clock, date_label, Sim, CBAT_KWH, GES_KWP, RES_KW, TR_KVA};
+use printpdf::*;
+use std::io::Cursor;
+
+const REG: &[u8] = include_bytes!("../assets/DejaVuSans.ttf");
+const BOLD: &[u8] = include_bytes!("../assets/DejaVuSans-Bold.ttf");
+
+struct Pdf {
+    doc: PdfDocumentReference,
+    layer: PdfLayerReference,
+    reg: IndirectFontRef,
+    bold: IndirectFontRef,
+    y: f32,
+    page: u32,
+    title: String,
+}
+
+fn rgb(hex: u32) -> Color {
+    Color::Rgb(Rgb::new(((hex >> 16) & 255) as f32 / 255.0, ((hex >> 8) & 255) as f32 / 255.0, (hex & 255) as f32 / 255.0, None))
+}
+
+fn tr(v: f64, d: usize) -> String {
+    format!("{:.*}", d, v).replace('.', ",")
+}
+
+impl Pdf {
+    fn new(title: &str, subtitle: &str) -> Result<Pdf, String> {
+        let (doc, p, l) = PdfDocument::new(title, Mm(210.0), Mm(297.0), "1");
+        let reg = doc.add_external_font(Cursor::new(REG)).map_err(|e| e.to_string())?;
+        let bold = doc.add_external_font(Cursor::new(BOLD)).map_err(|e| e.to_string())?;
+        let layer = doc.get_page(p).get_layer(l);
+        let mut s = Pdf { doc, layer, reg, bold, y: 0.0, page: 1, title: title.to_string() };
+        s.header(subtitle);
+        Ok(s)
+    }
+
+    fn header(&mut self, subtitle: &str) {
+        self.rect(0.0, 279.0, 210.0, 18.0, 0x0E1217);
+        self.rect(0.0, 279.0, 4.0, 18.0, 0x3DDC97);
+        self.text_c(12.0, 289.5, 13.0, true, &format!("GreenConsensus · {}", self.title), 0xFFFFFF);
+        self.text_c(12.0, 283.0, 8.5, false, subtitle, 0xAAB6C2);
+        self.text_c(184.0, 283.0, 7.5, false, &format!("sayfa {}", self.page), 0xAAB6C2);
+        self.y = 270.0;
+    }
+
+    fn footer(&mut self) {
+        self.text_c(12.0, 8.0, 7.0, false, "Simülasyon verisidir; gerçek elektrik aktarımı veya gerçek blockchain ağı değildir. Rust motoru (gc-core) üretmiştir.", 0x8B98A5);
+    }
+
+    fn need(&mut self, h: f32) {
+        if self.y - h < 16.0 {
+            self.footer();
+            let (p, l) = self.doc.add_page(Mm(210.0), Mm(297.0), "1");
+            self.layer = self.doc.get_page(p).get_layer(l);
+            self.page += 1;
+            self.header("devam");
+        }
+    }
+
+    fn rect(&self, x: f32, y: f32, w: f32, h: f32, color: u32) {
+        self.layer.set_fill_color(rgb(color));
+        self.layer.add_rect(Rect::new(Mm(x), Mm(y), Mm(x + w), Mm(y + h)).with_mode(path::PaintMode::Fill));
+    }
+
+    fn line(&self, pts: &[(f32, f32)], color: u32, w: f32) {
+        if pts.len() < 2 {
+            return;
+        }
+        self.layer.set_outline_color(rgb(color));
+        self.layer.set_outline_thickness(w);
+        self.layer.add_line(Line { points: pts.iter().map(|&(x, y)| (Point::new(Mm(x), Mm(y)), false)).collect(), is_closed: false });
+    }
+
+    fn text_c(&self, x: f32, y: f32, size: f32, bold: bool, s: &str, color: u32) {
+        self.layer.set_fill_color(rgb(color));
+        self.layer.use_text(s, size, Mm(x), Mm(y), if bold { &self.bold } else { &self.reg });
+    }
+
+    fn h2(&mut self, s: &str) {
+        self.need(14.0);
+        self.y -= 4.0;
+        self.text_c(12.0, self.y, 11.0, true, s, 0x17181A);
+        self.y -= 2.5;
+        self.line(&[(12.0, self.y), (198.0, self.y)], 0xD8D1C2, 0.6);
+        self.y -= 5.5;
+    }
+
+    fn para(&mut self, s: &str) {
+        let mut line = String::new();
+        for w in s.split(' ') {
+            if line.chars().count() + w.chars().count() > 105 {
+                self.need(5.0);
+                self.text_c(12.0, self.y, 8.5, false, &line, 0x3A3F47);
+                self.y -= 4.4;
+                line.clear();
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(w);
+        }
+        if !line.is_empty() {
+            self.need(5.0);
+            self.text_c(12.0, self.y, 8.5, false, &line, 0x3A3F47);
+            self.y -= 4.4;
+        }
+        self.y -= 1.5;
+    }
+
+    fn kpis(&mut self, items: &[(&str, String)]) {
+        self.need(18.0);
+        let w = 186.0 / items.len() as f32;
+        for (i, (k, v)) in items.iter().enumerate() {
+            let x = 12.0 + i as f32 * w;
+            self.rect(x, self.y - 13.0, w - 2.0, 15.0, 0xF4F2EC);
+            self.text_c(x + 2.5, self.y - 2.5, 7.0, false, k, 0x6B6F76);
+            self.text_c(x + 2.5, self.y - 9.5, 11.0, true, v, 0x17181A);
+        }
+        self.y -= 19.0;
+    }
+
+    fn table(&mut self, cols: &[(&str, f32)], rows: &[Vec<String>]) {
+        self.need(10.0);
+        let mut x = 12.0;
+        self.rect(12.0, self.y - 1.8, 186.0, 6.0, 0x0E1217);
+        for (c, w) in cols {
+            self.text_c(x + 1.5, self.y, 7.2, true, c, 0xFFFFFF);
+            x += w;
+        }
+        self.y -= 6.2;
+        for (ri, r) in rows.iter().enumerate() {
+            self.need(5.5);
+            if ri % 2 == 1 {
+                self.rect(12.0, self.y - 1.6, 186.0, 5.0, 0xF7F5F0);
+            }
+            let mut x = 12.0;
+            for (ci, (_, w)) in cols.iter().enumerate() {
+                self.text_c(x + 1.5, self.y, 7.4, ci == 0, r.get(ci).map(|s| s.as_str()).unwrap_or(""), 0x17181A);
+                x += w;
+            }
+            self.y -= 5.0;
+        }
+        self.y -= 3.0;
+    }
+
+    fn chart(&mut self, title: &str, series: &[(&str, u32, Vec<f64>)], xs: &[f64], unit: &str) {
+        let h = 48.0;
+        self.need(h + 14.0);
+        let (x0, y0, w) = (22.0f32, self.y - h, 172.0f32);
+        self.text_c(12.0, self.y, 8.5, true, title, 0x17181A);
+        let ymax = series.iter().flat_map(|s| s.2.iter()).cloned().fold(1.0, f64::max) * 1.1;
+        let xmin = xs.first().cloned().unwrap_or(0.0);
+        let xmax = xs.last().cloned().unwrap_or(1.0).max(xmin + 1.0);
+        for g in 0..=4 {
+            let yy = y0 + (h - 6.0) * g as f32 / 4.0;
+            self.line(&[(x0, yy), (x0 + w, yy)], 0xE7E3DA, 0.3);
+            self.text_c(12.0, yy - 1.0, 6.5, false, &tr(ymax * g as f64 / 4.0, 0), 0x8B98A5);
+        }
+        for hh in [0.0, 6.0, 12.0, 18.0, 24.0] {
+            if hh >= xmin && hh <= xmax {
+                let xx = x0 + ((hh - xmin) / (xmax - xmin)) as f32 * w;
+                self.text_c(xx - 3.0, y0 - 4.5, 6.5, false, &format!("{:02}:00", hh as u32), 0x8B98A5);
+            }
+        }
+        for (li, (name, color, ys)) in series.iter().enumerate() {
+            let pts: Vec<(f32, f32)> = xs
+                .iter()
+                .zip(ys)
+                .map(|(x, y)| (x0 + ((x - xmin) / (xmax - xmin)) as f32 * w, y0 + ((y / ymax) as f32) * (h - 6.0)))
+                .collect();
+            self.line(&pts, *color, 1.1);
+            let lx = 70.0 + li as f32 * 30.0;
+            self.rect(lx, self.y + 0.2, 3.0, 2.0, *color);
+            self.text_c(lx + 4.5, self.y, 7.0, false, name, 0x3A3F47);
+        }
+        self.text_c(x0 + w - 6.0, self.y, 7.0, false, unit, 0x8B98A5);
+        self.y = y0 - 9.0;
+    }
+
+    fn finish(mut self) -> Result<Vec<u8>, String> {
+        self.footer();
+        self.doc.save_to_bytes().map_err(|e| e.to_string())
+    }
+}
+
+fn day_start(s: &Sim) -> f64 {
+    (s.day - gc_core::sim::START_DOY) as f64 * 86400.0
+}
+
+pub fn build(s: &Sim, kind: &str, exp: Option<&ExperimentResult>) -> Result<Vec<u8>, String> {
+    let stamp = format!("{} {} (simüle saat) · senaryo: {}", date_label(s.day), clock(s.hour()), s.scenarios[s.scenario].name);
+    match kind {
+        "gunluk" => daily(s, &stamp),
+        "konsensus" => consensus(s, &stamp, exp),
+        k if k.starts_with("ev-") => home(s, &stamp, &k[3..]),
+        _ => Err("rapor türü: gunluk, konsensus, ev-E07".into()),
+    }
+}
+
+fn daily(s: &Sim, stamp: &str) -> Result<Vec<u8>, String> {
+    let mut p = Pdf::new("Günlük şebeke özeti", &format!("Çamlık Mikro Şebekesi · {stamp}"))?;
+    let d = &s.day_totals;
+    let prod = d.rooftop_kwh + d.ges_kwh + d.res_kwh;
+    p.h2("Çamlık · bugün (00:00'dan şu ana)");
+    p.kpis(&[
+        ("Toplam üretim", format!("{} kWh", tr(prod, 1))),
+        ("Toplam tüketim", format!("{} kWh", tr(d.load_kwh, 1))),
+        ("Paylaşım", format!("{} kWh", tr(d.shared_kwh, 1))),
+        ("Şebekeden alınan", format!("{} kWh", tr(d.import_kwh, 1))),
+        ("Şebekeye verilen", format!("{} kWh", tr(d.export_kwh, 1))),
+    ]);
+    p.para(&format!(
+        "Üretimin kaynağı: çatı GES {} kWh, GES-1 ({} kWp) {} kWh, RES-1 ({} kW) {} kWh. Elektrikli araç şarjı {} kWh. Hat ve trafo kayıpları {} kWh. Topluluk bataryası şu an %{} ({} kWh kapasite).",
+        tr(d.rooftop_kwh, 1),
+        GES_KWP,
+        tr(d.ges_kwh, 1),
+        RES_KW,
+        tr(d.res_kwh, 1),
+        tr(d.ev_kwh, 1),
+        tr(d.loss_kwh, 1),
+        tr(s.cbat_kwh / CBAT_KWH * 100.0, 0),
+        CBAT_KWH
+    ));
+    let c = &s.city;
+    let cd = &c.day;
+    p.h2("Şehir ve CO₂ (bugün)");
+    p.kpis(&[
+        ("Şehir tüketimi", format!("{} MWh", tr(cd.load_kwh / 1000.0, 1))),
+        ("Yenilenebilir", format!("{} MWh", tr((cd.rooftop_kwh + cd.ges2_kwh + cd.res2_kwh) / 1000.0, 1))),
+        ("Doğalgaz (DGKÇS-1)", format!("{} MWh", tr(cd.plant_kwh / 1000.0, 1))),
+        ("CO₂ salımı", format!("{} t", tr(cd.co2_kg / 1000.0, 1))),
+        ("Önlenen CO₂", format!("{} t", tr(cd.co2_avoided_kg / 1000.0, 1))),
+    ]);
+    p.para(&format!(
+        "{} bina (apartman, plaza, AVM, okul, cami, OSB fabrikaları) toplu yük profiliyle simüle edilir. Yenilenebilir: GES-2 {} MWh, RES-2 {} MWh, çatılar {} MWh. Ulusal şebekeden alınan {} MWh, verilen {} MWh. Emisyon katsayıları varsayımdır (doğalgaz {} kg/kWh, şebeke {} kg/kWh) ve kaynakla doğrulanacaktır.",
+        c.buildings.len(),
+        tr(cd.ges2_kwh / 1000.0, 1),
+        tr(cd.res2_kwh / 1000.0, 1),
+        tr(cd.rooftop_kwh / 1000.0, 1),
+        tr(cd.import_kwh / 1000.0, 1),
+        tr(cd.export_kwh / 1000.0, 1),
+        tr(gc_core::city::EF_GAS, 2),
+        tr(gc_core::city::EF_GRID, 2)
+    ));
+    p.h2("Çamlık mikro şebekesi");
+    let ds = day_start(s);
+    let hs: Vec<_> = s.history.iter().filter(|x| x.t_abs >= ds).collect();
+    if hs.len() > 2 {
+        let xs: Vec<f64> = hs.iter().map(|x| x.h).collect();
+        p.chart(
+            "Üretim ve tüketim (5 dk örnek)",
+            &[
+                ("Çatı GES", 0xF2A516, hs.iter().map(|x| x.rooftop_kw).collect()),
+                ("GES-1", 0xC47F00, hs.iter().map(|x| x.ges_kw).collect()),
+                ("RES-1", 0xA78BFA, hs.iter().map(|x| x.res_kw).collect()),
+                ("Tüketim", 0x17181A, hs.iter().map(|x| x.load_kw).collect()),
+            ],
+            &xs,
+            "kW",
+        );
+    }
+    p.h2("Evler");
+    let rows: Vec<Vec<String>> = s
+        .homes
+        .iter()
+        .zip(&s.st)
+        .map(|(h, st)| {
+            let t = &st.today;
+            let selfp = if t.pv_kwh > 0.01 { format!("%{}", tr(t.self_kwh / t.pv_kwh * 100.0, 0)) } else { "—".into() };
+            vec![
+                h.id.clone(),
+                if h.pv_kwp > 0.0 { format!("{} kWp", tr(h.pv_kwp, 1)) } else { "yok".into() },
+                if h.battery_kwh > 0.0 { format!("{} kWh", tr(h.battery_kwh, 0)) } else { "—".into() },
+                h.ev.as_ref().map(|e| e.model.split(' ').take(2).collect::<Vec<_>>().join(" ")).unwrap_or("—".into()),
+                tr(t.pv_kwh, 1),
+                tr(t.load_kwh, 1),
+                tr(t.shared_out_kwh, 2),
+                tr(t.shared_in_kwh, 2),
+                tr(t.import_kwh, 1),
+                selfp,
+            ]
+        })
+        .collect();
+    p.table(
+        &[("Ev", 12.0), ("Çatı GES", 20.0), ("Batarya", 17.0), ("Araç", 28.0), ("Üretim", 17.0), ("Tüketim", 18.0), ("Verdi", 17.0), ("Aldı", 17.0), ("Şebeke", 18.0), ("Öz tük.", 22.0)],
+        &rows,
+    );
+    p.para("Üretim, tüketim ve şebeke sütunları kWh'tir. Verdi/Aldı: evler arası ve tesislerden gelen paylaşım (teslim edilen enerji).");
+    p.h2("Trafo ve kayıt defteri");
+    let (ok, bad) = s.ledger.verify();
+    let tr_kva = (s.import_kw - s.export_kw).abs() / 0.95;
+    p.para(&format!(
+        "TR-1 {} kVA, anlık {} kVA (%{} yük), akış: {}. Kayıt defteri {} blok, {} tahsis; hash zinciri {}.",
+        TR_KVA,
+        tr(tr_kva, 1),
+        tr(tr_kva / TR_KVA * 100.0, 0),
+        if s.export_kw > s.import_kw { "dağıtım şebekesine veriliyor" } else { "şebekeden alınıyor" },
+        s.ledger.blocks.len(),
+        s.ledger.next_tx,
+        if ok { "doğrulandı".to_string() } else { format!("{:?}. blokta bozuk", bad) }
+    ));
+    p.finish()
+}
+
+fn consensus(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec<u8>, String> {
+    let mut p = Pdf::new("Konsensüs deney raporu", stamp)?;
+    let (n, m, k) = (s.pool.cfg.n, s.pool.m, s.pool.k);
+    p.h2("Yöntem");
+    p.para(&format!(
+        "Referans: her blokta {n} doğrulayıcının tamamının oy verdiği PBFT tarzı BFT. GreenConsensus: blok hash'inden deterministik seçilen k kişilik komite. \
+         Her doğrulayıcı eşit stake (1 birim) taşır; seçilme ve güvenlik ağırlığı yalnızca stake'ten gelir. Enerji yalnızca komiteye seçilmiş üyeler arasında \
+         lider görevini belirler (güneş fazlası en yüksek evdeki düğüm lider olur)."
+    ));
+    p.para(&format!(
+        "Komite boyutu hedef riskten hesaplanır: N={n}, saldırgan={m}, hedef risk ≤ {:e}. Komitede en az ⌈k/3⌉ saldırgan çıkma olasılığı hipergeometrik dağılımla \
+         tam hesaplanır, varsayılmaz. Seçilen k = {k}, risk = {:.3e}.",
+        s.pool.cfg.target_risk,
+        p_fail(n, m, k)
+    ));
+    p.h2("Komite boyutu, risk ve mesaj sayısı");
+    let mut ks: Vec<usize> = [10, 20, 30, 40, 50, k, 70, 85, n].into_iter().filter(|&x| x <= n).collect();
+    ks.sort_unstable();
+    ks.dedup();
+    let pbft_msgs = ((n - 1) + 2 * (n - m) * (n - 1)) as f64;
+    let rows: Vec<Vec<String>> = ks
+        .iter()
+        .map(|&kk| {
+            let h = kk - (m * kk / n);
+            let msgs = (kk - 1) + 2 * h * (kk - 1) + (n - kk);
+            vec![
+                format!("k = {kk}{}", if kk == k { " (seçilen)" } else { "" }),
+                format!("{:.2e}", p_fail(n, m, kk)),
+                msgs.to_string(),
+                format!("%{}", tr((1.0 - msgs as f64 / pbft_msgs) * 100.0, 0)),
+            ]
+        })
+        .collect();
+    p.table(&[("Komite", 46.0), ("Başarısızlık olasılığı", 50.0), ("Mesaj / blok (model)", 50.0), ("PBFT'ye göre azalma", 40.0)], &rows);
+    p.h2("Ölçülen deney");
+    match exp {
+        None => p.para("Deney henüz çalıştırılmadı. Konsensüs ekranındaki 'Deneyi çalıştır' düğmesi aynı iş yükünü iki yöntemde Ed25519 imzalarıyla çalıştırır."),
+        Some(e) => {
+            let fmt_e = |v: Option<f64>| v.map(|x| format!("{} J", tr(x, 3))).unwrap_or_else(|| "ölçülemedi".into());
+            let rows = vec![
+                vec!["Blok başına mesaj".into(), tr(e.pbft.messages_per_block, 0), tr(e.green.messages_per_block, 0)],
+                vec!["İmza doğrulama / blok".into(), tr(e.pbft.verifications_per_block, 0), tr(e.green.verifications_per_block, 0)],
+                vec!["CPU süresi / blok".into(), format!("{} ms", tr(e.pbft.cpu_ms_per_block, 1)), format!("{} ms", tr(e.green.cpu_ms_per_block, 1))],
+                vec!["Finalite gecikmesi (ort.)".into(), format!("{} ms", tr(e.pbft.latency_ms_mean, 0)), format!("{} ms", tr(e.green.latency_ms_mean, 0))],
+                vec!["Finalite gecikmesi (p95)".into(), format!("{} ms", tr(e.pbft.latency_ms_p95, 0)), format!("{} ms", tr(e.green.latency_ms_p95, 0))],
+                vec!["Onaylanan blok".into(), format!("%{}", tr(e.pbft.finalized_pct, 0)), format!("%{}", tr(e.green.finalized_pct, 0))],
+                vec!["CPU paket enerjisi / blok (RAPL)".into(), fmt_e(e.pbft.energy_j_per_block), fmt_e(e.green.energy_j_per_block)],
+                vec!["Boşta tüketim düşülmüş".into(), fmt_e(e.pbft.energy_net_j_per_block), fmt_e(e.green.energy_net_j_per_block)],
+            ];
+            let c1 = format!("PBFT (n={})", e.n);
+            let c2 = format!("GreenConsensus (k={})", e.k);
+            p.table(&[("Metrik", 70.0), (&c1, 58.0), (&c2, 58.0)], &rows);
+            p.para(&format!(
+                "{} blok, blok başına {} işlem, imza: {}. RAPL: {}{}. {}",
+                e.blocks,
+                e.txs_per_block,
+                e.signature,
+                if e.rapl.readable { "okundu" } else { "okunamadı (izin yok); enerji satırları boş" },
+                e.idle_w.map(|w| format!(", boşta {} W", tr(w, 2))).unwrap_or_default(),
+                e.note
+            ));
+        }
+    }
+    let st = rapl::status();
+    if !st.readable {
+        p.para(&format!("RAPL ölçümünü açmak için: {} (yeniden başlatınca sıfırlanır).", st.hint));
+    }
+    p.h2("Sınırlar");
+    p.para("Ölçüm tek bilgisayarda yapılır; doğrulayıcılar aynı süreçte simüle edilir, ağ gecikmesi düzgün dağılımdan örneklenir. Sonuçlar gerçek dağıtık bir ağın enerji tüketimini temsil etmez; iki yöntemin aynı koşullarda göreli maliyetini gösterir.");
+    p.finish()
+}
+
+fn home(s: &Sim, stamp: &str, id: &str) -> Result<Vec<u8>, String> {
+    let i = s.home_index(id).ok_or("ev bulunamadı")?;
+    let (h, st) = (&s.homes[i], &s.st[i]);
+    let mut p = Pdf::new(&format!("Ev {} enerji raporu", &h.id[1..]), stamp)?;
+    p.h2("Ekipman");
+    p.para(&format!(
+        "{} kişilik hane, fider {}. Çatı GES: {}. Ev bataryası: {}. Isıtma: {}. Elektrikli araç: {}.",
+        h.occupants,
+        h.feeder,
+        if h.pv_kwp > 0.0 { format!("{} kWp ({} × 435 W)", tr(h.pv_kwp, 2), h.panels) } else { "yok".into() },
+        if h.battery_kwh > 0.0 { format!("{} kWh LFP, {} kW", tr(h.battery_kwh, 0), tr(h.battery_kw, 1)) } else { "yok".into() },
+        h.heating_label,
+        h.ev.as_ref().map(|e| format!("{} · {} kWh, {} kW şarj", e.model, tr(e.capacity_kwh, 1), tr(e.charger_kw, 1))).unwrap_or("yok".into())
+    ));
+    let t = &st.today;
+    p.h2("Bugün");
+    p.kpis(&[
+        ("Üretim", format!("{} kWh", tr(t.pv_kwh, 1))),
+        ("Tüketim", format!("{} kWh", tr(t.load_kwh, 1))),
+        ("Komşuya verilen", format!("{} kWh", tr(t.shared_out_kwh, 2))),
+        ("Komşudan alınan", format!("{} kWh", tr(t.shared_in_kwh, 2))),
+        ("Öz tüketim", if t.pv_kwh > 0.01 { format!("%{}", tr(t.self_kwh / t.pv_kwh * 100.0, 0)) } else { "—".into() }),
+    ]);
+    if i == 6 {
+        let ds = day_start(s);
+        let hs: Vec<_> = s.history.iter().filter(|x| x.t_abs >= ds).collect();
+        if hs.len() > 2 {
+            let xs: Vec<f64> = hs.iter().map(|x| x.h).collect();
+            p.chart("Üretim ve tüketim", &[("Güneş", 0xF2A516, hs.iter().map(|x| x.e07_pv).collect()), ("Tüketim", 0x17181A, hs.iter().map(|x| x.e07_load).collect())], &xs, "kW");
+        }
+    }
+    p.h2("Şu an");
+    p.para(&format!(
+        "Güneş {} kW → ev {} kW, araç {} kW, batarya {} kW, komşular {} kW, şebeke/topluluk {} kW. Ev bataryası {}{}.",
+        tr(st.pv_kw, 2),
+        tr(st.solar.house, 2),
+        tr(st.solar.ev, 2),
+        tr(st.solar.battery, 2),
+        tr(st.solar.neighbors, 2),
+        tr(st.solar.grid, 2),
+        if h.battery_kwh > 0.0 { format!("%{}", tr(st.soc_kwh / h.battery_kwh * 100.0, 0)) } else { "yok".into() },
+        h.ev.as_ref().map(|e| format!(", araç %{}", tr(st.ev_soc_kwh / e.capacity_kwh * 100.0, 0))).unwrap_or_default()
+    ));
+    let rows: Vec<Vec<String>> = st
+        .devices
+        .iter()
+        .map(|d| {
+            let state = match &d.state {
+                gc_core::sim::DevState::Off => "kapalı".to_string(),
+                gc_core::sim::DevState::On => "açık".to_string(),
+                gc_core::sim::DevState::Waiting { deadline_h } => format!("güneşi bekliyor (en geç {})", clock(*deadline_h)),
+                gc_core::sim::DevState::Running { remaining_min } => format!("çalışıyor, {} dk kaldı", remaining_min.round()),
+            };
+            vec![d.name.clone(), state, format!("{} kW", tr(d.kw, 2))]
+        })
+        .collect();
+    p.table(&[("Cihaz", 60.0), ("Durum", 90.0), ("Anlık", 36.0)], &rows);
+    let hid = h.id.clone();
+    let mine: Vec<Vec<String>> = s
+        .ledger
+        .blocks
+        .iter()
+        .rev()
+        .flat_map(|b| b.txs.iter().filter(|t| t.from == hid || t.to == hid).map(move |t| (b, t)))
+        .take(14)
+        .map(|(b, t)| vec![format!("#{}", t.id), b.time.clone(), format!("{} → {}", t.from, t.to), format!("{} kWh", tr(t.kwh_delivered, 3)), format!("blok {}", b.height)])
+        .collect();
+    p.h2("Son tahsisler (kayıt defteri)");
+    if mine.is_empty() {
+        p.para("Bu evle ilgili tahsis kaydı yok.");
+    } else {
+        p.table(&[("Tahsis", 22.0), ("Zaman", 44.0), ("Yön", 50.0), ("Teslim", 36.0), ("Blok", 34.0)], &mine);
+    }
+    p.finish()
+}

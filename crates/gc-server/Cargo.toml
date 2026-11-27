@@ -1,0 +1,16 @@
+[package]
+name = "gc-server"
+description = "GreenConsensus local API: live simulation over SSE, controls, consensus experiment, PDF reports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gc-core = { path = "../gc-core" }
+serde.workspace = true
+serde_json.workspace = true
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tower-http = { version = "0.6", features = ["fs", "cors"] }
+printpdf = { version = "0.7", features = ["font_subsetting"] }

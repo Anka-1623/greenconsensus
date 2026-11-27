@@ -1,0 +1,14 @@
+[package]
+name = "gc-core"
+description = "GreenConsensus simulation engine: microgrid, energy sharing, hash-chained ledger, consensus lab"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+sha2.workspace = true
+hex.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+ed25519-dalek.workspace = true

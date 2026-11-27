@@ -1,0 +1,54 @@
+import { useEffect, useState } from 'react'
+import { useEngine } from './api'
+import { Console, type WinState } from './console/Console'
+import { PhoneApp } from './phone/PhoneApp'
+
+const STAGE_W = 1800
+const STAGE_H = 980
+
+function useFit() {
+  const [s, setS] = useState(1)
+  useEffect(() => {
+    const f = () => setS(Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H))
+    f()
+    window.addEventListener('resize', f)
+    return () => window.removeEventListener('resize', f)
+  }, [])
+  return s
+}
+
+export default function App() {
+  const { snap, conn } = useEngine()
+  const [homeId, setHomeId] = useState('E07')
+  const [win, setWin] = useState<WinState>('normal')
+  const scale = useFit()
+  if (!snap)
+    return (
+      <div className="boot">
+        <div>
+          <b style={{ color: 'var(--c-text)' }}>GreenConsensus</b>
+          <br />
+          {conn === 'down' ? (
+            <>Rust motoruna bağlanılamadı. Önce sunucuyu başlat: <code>./scripts/dev.sh</code></>
+          ) : (
+            'Rust motoruna bağlanılıyor…'
+          )}
+        </div>
+      </div>
+    )
+  return (
+    <div className="viewport">
+      <div className={`stage win-${win}`} style={{ transform: `scale(${scale})` }}>
+        {win !== 'max' && <PhoneApp snap={snap} homeId={homeId} setHomeId={setHomeId} />}
+        {win !== 'min' ? (
+          <Console snap={snap} conn={conn} homeId={homeId} setHomeId={setHomeId} win={win} setWin={setWin} />
+        ) : (
+          <button className="dock" onClick={() => setWin('normal')}>
+            <svg width="30" height="30" viewBox="0 0 26 26"><rect width="26" height="26" rx="7" fill="#11231c" /><path d="M7 17c0-6 5-10 12-10-1 7-5 12-11 12" fill="none" stroke="#3ddc97" strokeWidth="1.8" /><circle cx="8" cy="18" r="2" fill="#3ddc97" /></svg>
+            Operatör konsolunu aç
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
