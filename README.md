@@ -206,8 +206,7 @@ greenconsensus/
 │   ├── img/                      # README görselleri (ekran görüntüleri + SVG grafikler)
 │   └── figures/make_figures.py   # SVG grafikleri üretir (Rust formüllerinin birebir portu)
 ├── mockups/                      # ilk tasarım maketleri (ana kod değil)
-├── scripts/dev.sh                # motoru derler, iki sunucuyu açar
-└── CLAUDE.md                     # proje bağlamı, alınan kararlar, durum günlüğü
+└── scripts/dev.sh                # motoru derler, iki sunucuyu açar
 ```
 
 ### 4.4 API
