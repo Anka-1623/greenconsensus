@@ -12,7 +12,9 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+// web_time::Instant is std's Instant natively and performance.now() in the browser (std's panics there)
+use web_time::Instant;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Validator {
@@ -38,7 +40,7 @@ impl Default for ConsensusConfig {
     }
 }
 
-#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     Pbft,
@@ -239,7 +241,7 @@ impl Pool {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ModeStats {
     pub mode: Mode,
     pub k: usize,
@@ -255,7 +257,7 @@ pub struct ModeStats {
 }
 
 /// Mean with a 95 % confidence half-width (Student t) over `n` paired chunks.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Stat {
     pub mean: f64,
     pub ci95: f64,
@@ -278,7 +280,7 @@ pub fn stat(xs: &[f64]) -> Option<Stat> {
     Some(Stat { mean, ci95: t * (var / n as f64).sqrt(), n })
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ExperimentResult {
     pub blocks: usize,
     pub txs_per_block: usize,
@@ -286,7 +288,7 @@ pub struct ExperimentResult {
     pub m: usize,
     pub k: usize,
     pub p_fail: f64,
-    pub signature: &'static str,
+    pub signature: String,
     pub rapl: rapl::RaplStatus,
     pub idle_w: Option<f64>,
     pub pbft: ModeStats,
@@ -418,7 +420,7 @@ pub fn run_experiment(pool: &Pool, blocks: usize, seed: u64, progress: &dyn Fn(f
         m: pool.m,
         k: pool.k,
         p_fail: pool.p_fail_k(),
-        signature: "Ed25519 (ed25519-dalek)",
+        signature: "Ed25519 (ed25519-dalek)".to_string(),
         rapl: rapl::status(),
         idle_w,
         pbft: ap.stats(Mode::Pbft, n, blocks, rapl_ok, idle_w),

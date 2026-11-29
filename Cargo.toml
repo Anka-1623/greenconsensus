@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/gc-core", "crates/gc-api", "crates/gc-server"]
+members = ["crates/gc-core", "crates/gc-api", "crates/gc-wasm", "crates/gc-server"]
 
 [workspace.package]
 edition = "2021"
@@ -18,3 +18,7 @@ ed25519-dalek = "2"
 
 [profile.release]
 opt-level = 3
+
+# printpdf 0.7.0 does not compile for wasm32 (broken date shim); patched copy in vendor/ (see vendor/printpdf/PATCH.md)
+[patch.crates-io]
+printpdf = { path = "vendor/printpdf" }

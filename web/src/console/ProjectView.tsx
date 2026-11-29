@@ -6,7 +6,7 @@ import { n } from '../format'
 import type { Project, ProjectItem } from '../types'
 import { Panel } from './views'
 import type { ViewId } from './Console'
-import { apiFetch, apiUrl } from '../session'
+import { apiFetch, openReport } from '../session'
 
 const TAG: Record<string, string> = { 'kaynaklı': 'src', 'hesaplandı': 'calc', 'ölçüldü': 'meas', model: 'mdl', 'varsayım': 'asm' }
 const STATUS: Record<string, [string, string]> = {
@@ -80,7 +80,7 @@ export function ProjectView({ top, go }: { top: ReactNode; go: (v: ViewId) => vo
         right={
           <span style={{ display: 'flex', gap: 6 }}>
             <button className="btn" onClick={() => go('consensus')}>Deneyi çalıştır ›</button>
-            <button className="btn primary" onClick={() => window.open(apiUrl('/api/report/ozet.pdf'), '_blank')}>Özet PDF + kaynakça</button>
+            <button className="btn primary" onClick={() => openReport('/api/report/ozet.pdf')}>Özet PDF + kaynakça</button>
           </span>
         }
       >

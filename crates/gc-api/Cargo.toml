@@ -9,4 +9,9 @@ license.workspace = true
 gc-core = { path = "../gc-core" }
 serde.workspace = true
 serde_json.workspace = true
-printpdf = { version = "0.7", features = ["font_subsetting"] }
+# printpdf 0.7.0's own js-sys date shim does not compile on wasm32, so it is off; the document date comes from the
+# `time` crate, which gets the browser clock through its `wasm-bindgen` feature (below).
+printpdf = { version = "0.7", default-features = false, features = ["font_subsetting"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+time = { version = "0.3", default-features = false, features = ["wasm-bindgen"] }
