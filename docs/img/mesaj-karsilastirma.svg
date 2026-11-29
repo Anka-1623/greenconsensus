@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">Blok başına mesaj sayısı: PBFT ve GreenConsensus</title><desc id="d">Doğrulayıcı sayısı arttıkça PBFT'nin blok başına mesajı karesel büyür; GreenConsensus komitesi daha yavaş büyür. N=100'de 15 939'a karşı 5 979 (−%62).</desc>
+<rect width="760" height="400" rx="14" fill="#ffffff"/>
+<text x="26" y="34" font-size="16" fill="#191919" text-anchor="start" font-weight="600">Blok başına mesaj sayısı, doğrulayıcı sayısına göre</text>
+<text x="26" y="54" font-size="11.5" fill="#666666" text-anchor="start" font-weight="400">Model; saldırgan oranı %20, hedef risk ≤ 1e-6. PBFT: k = N. GreenConsensus: k = hedefi sağlayan en küçük komite.</text>
+<line x1="26" y1="74" x2="48" y2="74" stroke="#257de0" stroke-width="2"/>
+<text x="54" y="78" font-size="12" fill="#191919" text-anchor="start" font-weight="400">PBFT referansı (tüm N doğrulayıcı)</text>
+<line x1="318" y1="74" x2="340" y2="74" stroke="#f47230" stroke-width="2"/>
+<text x="346" y="78" font-size="12" fill="#191919" text-anchor="start" font-weight="400">GreenConsensus (k kişilik komite)</text>
+<line x1="78" y1="338" x2="592" y2="338" stroke="#e6e6e6" stroke-width="1"/>
+<text x="68" y="342" font-size="11" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<line x1="78" y1="267.7" x2="592" y2="267.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="68" y="271.7" font-size="11" fill="#666666" text-anchor="end" font-weight="400">20 000</text>
+<line x1="78" y1="197.4" x2="592" y2="197.4" stroke="#e6e6e6" stroke-width="1"/>
+<text x="68" y="201.4" font-size="11" fill="#666666" text-anchor="end" font-weight="400">40 000</text>
+<line x1="78" y1="127.1" x2="592" y2="127.1" stroke="#e6e6e6" stroke-width="1"/>
+<text x="68" y="131.1" font-size="11" fill="#666666" text-anchor="end" font-weight="400">60 000</text>
+<text x="78" y="360" font-size="11" fill="#666666" text-anchor="middle" font-weight="400">10</text>
+<text x="186.2" y="360" font-size="11" fill="#666666" text-anchor="middle" font-weight="400">50</text>
+<text x="321.5" y="360" font-size="11" fill="#666666" text-anchor="middle" font-weight="400">100</text>
+<text x="456.7" y="360" font-size="11" fill="#666666" text-anchor="middle" font-weight="400">150</text>
+<text x="592" y="360" font-size="11" fill="#666666" text-anchor="middle" font-weight="400">200</text>
+<text x="335" y="384" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">N (doğrulayıcı sayısı)</text>
+<path d="M78 337.5 L105.1 335.8 L132.1 333 L159.2 329.1 L186.2 324.1 L213.3 317.9 L240.3 310.6 L267.4 302.2 L294.4 292.6 L321.5 282 L348.5 270.2 L375.6 257.3 L402.6 243.3 L429.7 228.1 L456.7 211.8 L483.8 194.4 L510.8 175.9 L537.9 156.2 L564.9 135.4 L592 113.5" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M78 337.7 L105.1 337 L132.1 335.9 L159.2 334.5 L186.2 332.6 L213.3 330.2 L240.3 327.4 L267.4 324.2 L294.4 321 L321.5 317 L348.5 312.6 L375.6 310.4 L402.6 307.7 L429.7 302.4 L456.7 299.9 L483.8 297.3 L510.8 294 L537.9 291.2 L564.9 287.7 L592 284.7" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="604" y="117.5" font-size="12.5" fill="#191919" text-anchor="start" font-weight="600">PBFT</text>
+<text x="604" y="288.7" font-size="12.5" fill="#191919" text-anchor="start" font-weight="600">GreenConsensus</text>
+<line x1="321.5" y1="282" x2="321.5" y2="317" stroke="#999999" stroke-width="1" stroke-dasharray="3 3"/>
+<circle cx="321.5" cy="282" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="321.5" cy="317" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="309.5" y="274" font-size="12" fill="#191919" text-anchor="end" font-weight="600">15 939</text>
+<text x="333.5" y="321" font-size="12" fill="#191919" text-anchor="start" font-weight="600">5 979  (−%62, N=100, k=61)</text>
+</svg>
