@@ -7,6 +7,8 @@
 ![Three.js](https://img.shields.io/badge/3D-Three.js-111?logo=threedotjs&logoColor=white)
 ![Durum](https://img.shields.io/badge/durum-prototip%20%C2%B7%20sim%C3%BClasyon-orange)
 
+**Canlı demo:** [greenconsensus-production.up.railway.app](https://greenconsensus-production.up.railway.app) (her cihaz kendi bağımsız simülasyonunu çalıştırır; bkz. [4.5](#45-oturum-modeli-cihaz-başına-simülasyon)). Ücretsiz barındırıcıda çalıştığı için kullanım kredisi sınırlıdır ve boştayken uyuyabilir, ilk açılış birkaç saniye sürebilir (bkz. [Bölüm 11](#11-çalıştırma)).
+
 ![GreenConsensus bölünmüş ekran: solda ev sahibi telefonu, sağda şebeke operatör konsolu](docs/img/01-bolunmus-ekran.jpg)
 
 > [!IMPORTANT]
@@ -512,7 +514,7 @@ Arayüzdeki **Sınırlar** listesi (L1–L6) ile tutarlıdır; ek olarak kod oku
 
 - **Kimlik doğrulama yok.** `sid` bir kapasite belirtecidir: bilen, o oturumu yönetir (yalnızca bir simülasyon, gerçek bir varlık değil). PDF bağlantıları `sid` taşır; paylaşılırsa o oturum paylaşılmış olur.
 - **Oturum seli.** Rastgele `sid`'lerle oturum kotası doldurulabilir; IP başına sınır yok (ters vekil arkasında istemci IP'si güvenilir değil). Kota dolunca yeni ziyaretçiler `503` görür; izlenen oturumlar etkilenmez, boşta oturumlar 60 sn sonra yer açar.
-- **Deney paylaşımlı CPU'da ölçülür.** Sunucuda aynı anda tek deney çalışır, ama diğer oturumların tick'leri CPU'yu paylaşır. PBFT ve Green kümeleri dönüşümlü koşulduğu için gürültü iki yönteme de eşit dağılır ve *göreli* azalma anlamlıdır; *mutlak* ms değerleri barındırıcıya bağlıdır. Bulutta RAPL okunamaz: bu ortamda enerji **ölçülemedi** kalır ve cevap "kısmen" olur. Enerji kanıtı yalnızca RAPL izni verilmiş yerel makinede üretilebilir.
+- **Deney paylaşımlı CPU'da ölçülür.** Sunucuda aynı anda tek deney çalışır, ama diğer oturumların tick'leri CPU'yu paylaşır. PBFT ve Green kümeleri dönüşümlü koşulduğu için gürültü iki yönteme de eşit dağılır ve *göreli* azalma anlamlıdır; *mutlak* ms değerleri barındırıcıya bağlıdır. Bulutta RAPL okunamaz: bu ortamda enerji **ölçülemedi** kalır ve cevap "kısmen" olur. Enerji kanıtı yalnızca RAPL izni verilmiş yerel makinede üretilebilir. **Ölçülen karşılaştırma (30 Kasım 2026, 20 blok, aynı deney):** yerelde CPU azalması −%62,7 ± 1,4 (443 → 165 ms/blok), Railway'de −%62,7 ± 1,2 (347 → 129 ms/blok). Mutlak değerler makineye göre değişti, göreli azalma iki ortamda aynı çıktı; RAPL ikisinde de okunamadı.
 - **Bellek içi, tek süreç.** Sunucu yeniden başlarsa tüm oturumlar sıfırlanır (kimlik tarayıcıda durduğu için ziyaretçi yeni bir oturumla devam eder). Birden çok örnek çalıştırılırsa oturum yapışkanlığı gerekir.
 - **Sunucusuz uygun değil** (uzun ömürlü SSE + bellek içi oturum). Seçenek: kapsayıcı barındırıcısı (bkz. [Bölüm 11](#11-çalıştırma)).
 - Giden trafik ≈ 60 KB/sn/cihaz: kota veya çıkış ücreti olan barındırıcıda hesaba katılmalıdır.
@@ -562,9 +564,23 @@ docker run --rm -p 8080:8080 greenconsensus      # → http://localhost:8080
 | `GC_CORS_ORIGIN` | (kapalı) | arayüz başka bir kökenden sunulacaksa o kökenin adresi |
 | `GC_ENGINE` (Vite) | `http://127.0.0.1:8787` | geliştirmede proxy hedefi |
 
-> `Dockerfile`, bu depoda adım adım doğrulandı (temiz bir kopyada `npm ci && npm run build`, `cargo build --release --locked` ve çıkan ikilinin `HOST=0.0.0.0` ile arayüzü, PDF'i ve gzip'li statik dosyaları sunması), ancak imaj geliştirme makinesinde Docker olmadığı için **doğrudan `docker build` ile derlenmedi**. İlk gerçek derleme barındırıcıda olacak.
+> `Dockerfile` Railway'in Dockerfile derleyicisinde **ilk denemede hatasız derlendi ve çalıştı** (canlı demo bu imajdır). Yerelde `docker build` çalıştırılmadı (geliştirme makinesinde Docker yok); yerel doğrulama, aynı adımların temiz bir kopyada elle çalıştırılmasıyla yapıldı.
 
 Oturum açılışında motor 00:00 → 13:40 arasını önceden simüle eder (≈50 ms). Konsensüs deneyi için konsolda *Konsensüs → Deneyi çalıştır* (veya `POST /api/consensus/experiment?sid=… ` ile `{"blocks": 20}`).
+
+**Canlı demo: Railway (ücretsiz plan).** Canlı adres Railway'de çalışır; `Dockerfile` olduğu gibi kullanılır, ek ayar dosyası gerekmez (`PORT`'u Railway verir, imaj `HOST=0.0.0.0` ayarlar).
+
+```bash
+railway login                                    # tarayıcıda onay (bir kez)
+railway init -n greenconsensus                   # proje
+railway add -s greenconsensus -v GC_MAX_SESSIONS=40
+railway up -s greenconsensus --detach            # yerel klasörü yükle ve derlet
+railway domain -s greenconsensus                 # herkese açık adres
+```
+
+Güncelleme için `railway up` yeniden çalıştırılır (yerel klasör yüklenir, `.gitignore`'daki dosyalar gitmez). Derleme yaklaşık bir dakika sürdü. Canlıda doğrulananlar: `/healthz`, arayüz ve PDF, oturumsuz API'nin `400` vermesi, CORS başlığının olmaması, **SSE'nin Railway'in vekil sunucusundan tamponlanmadan geçmesi** (kareler 0,25 sn aralıkla, gzip korunarak, kare başına ≈ 14,6 KB) ve iki ayrı tarayıcıyla oturum yalıtımı (7 kontrol geçti).
+
+**Ücretsiz planın sınırları** (Railway belgelerine göre; ben tahminle yorumluyorum): ayda 1 $ kullanım kredisi, bitince servis dönem sonuna kadar durur ve her fatura döneminde sıfırlanır; servis boşken uyur ve ilk istek onu uyandırır; özel alan adı yok. **Uyanma ölçüldü (30 Kasım 2026):** servis 14 dakika boşta kaldıktan sonra süreç yeniden başlamıştı (`uptime_s: 0`) ve ilk istek uyanma dahil ≈ 1,8 sn'de yanıtlandı. Uyanınca bellekteki oturumlar sıfırlanır; tarayıcı aynı kimlikle yeni bir oturum açar. Yaklaşık maliyet: izleyici başına saat ≈ 0,2 GB çıkış × 0,05 $/GB ≈ 0,01 $, yani aylık kredi kabaca **60–80 izleyici-saatine** yeter (tahmin, ölçülmedi). Yoğun bir halk oylamasında kredi bitebilir. Önlem seçenekleri: kare hızını düşürmek (çıkış trafiğini azaltır), oturum sınırını (`GC_MAX_SESSIONS`) düşürmek, ücretli plana geçmek veya başka bir barındırıcıya taşımak (Dockerfile taşınabilir).
 
 README görsellerini yeniden üretmek için:
 
