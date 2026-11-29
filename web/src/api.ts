@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { apiFetch, apiUrl } from './session'
 import type { EventItem, HomeSample, Sample, Scenario, Snapshot } from './types'
 
-export type Conn = 'connecting' | 'live' | 'down'
+/** `full`: the server is up but has no free session slot (HTTP 503); `down`: unreachable. */
+export type Conn = 'connecting' | 'live' | 'down' | 'full'
+
+/** A tab hidden for this long stops streaming; the server then freezes the session until the tab is back. */
+const HIDDEN_GRACE_MS = 20000
 
 /** Live snapshots from the Rust engine over Server-Sent Events. */
 export function useEngine() {
@@ -10,22 +15,48 @@ export function useEngine() {
   useEffect(() => {
     let es: EventSource | null = null
     let retry: number | undefined
+    let hiddenTimer: number | undefined
+    let asleep = false // stream closed on purpose because the tab was hidden
+
     const open = () => {
-      es = new EventSource('/api/stream')
+      asleep = false
+      es = new EventSource(apiUrl('/api/stream'))
       es.onmessage = (e) => {
         setSnap(JSON.parse(e.data))
         setConn('live')
       }
       es.onerror = () => {
-        setConn('down')
         es?.close()
-        retry = window.setTimeout(open, 1500)
+        // EventSource hides the status code; ask the server whether it is full or really down.
+        apiFetch('/api/session')
+          .then((r) => setConn(r.status === 503 ? 'full' : 'down'))
+          .catch(() => setConn('down'))
+        retry = window.setTimeout(open, 5000)
       }
     }
+
+    // A forgotten background tab should not cost the server a frame four times a second. Nobody watching
+    // means the session's time stands still; coming back resumes exactly where it was.
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenTimer = window.setTimeout(() => {
+          asleep = true
+          es?.close()
+          window.clearTimeout(retry)
+        }, HIDDEN_GRACE_MS)
+      } else {
+        window.clearTimeout(hiddenTimer)
+        if (asleep) open()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
     open()
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
       es?.close()
       window.clearTimeout(retry)
+      window.clearTimeout(hiddenTimer)
     }
   }, [])
   return { snap, conn }
@@ -38,7 +69,7 @@ export function useHistory(every = 4000) {
   useEffect(() => {
     alive.current = true
     const load = () =>
-      fetch('/api/history')
+      apiFetch('/api/history')
         .then((r) => r.json())
         .then((d) => {
           if (!alive.current) return
@@ -60,7 +91,7 @@ let scenarioCache: Scenario[] = []
 export const scenarios = () => scenarioCache
 
 export async function post<T = unknown>(url: string, body: unknown): Promise<T> {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const r = await fetch(apiUrl(url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   const j = await r.json()
   if (!r.ok) throw new Error(j.error ?? r.statusText)
   return j
@@ -86,7 +117,7 @@ export function useHomeHistory(id: string, every = 3000) {
   useEffect(() => {
     let alive = true
     const load = () =>
-      fetch(`/api/home/${id}/history`)
+      apiFetch(`/api/home/${id}/history`)
         .then((r) => r.json())
         .then((x) => alive && setD(x))
         .catch(() => {})

@@ -28,8 +28,10 @@ export default function App() {
         <div>
           <b style={{ color: 'var(--c-text)' }}>GreenConsensus</b>
           <br />
-          {conn === 'down' ? (
-            <>Rust motoruna bağlanılamadı. Önce sunucuyu başlat: <code>./scripts/dev.sh</code></>
+          {conn === 'full' ? (
+            <>Demo şu an dolu: sunucu eşzamanlı oturum sınırında. Her cihaz kendi simülasyonunu çalıştırır, bu yüzden yer açılması birkaç dakika sürebilir. Sayfa kendiliğinden yeniden deneyecek.</>
+          ) : conn === 'down' ? (
+            <>Rust motoruna bağlanılamadı, birkaç saniye içinde yeniden denenecek. Yerelde çalıştırıyorsanız önce sunucuyu başlatın: <code>./scripts/dev.sh</code></>
           ) : (
             'Rust motoruna bağlanılıyor…'
           )}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Building, Home, Pick, Snapshot } from '../types'
 import { CityScene } from './cityScene'
 import { PhoneScene } from './scenes'
+import { apiFetch } from '../session'
 
 export function House3D({ home, weather }: { home: Home; weather: Snapshot['weather'] }) {
   const cv = useRef<HTMLCanvasElement>(null)
@@ -31,7 +32,7 @@ export function Grid3D({ snap, selected, onPick, resetKey }: { snap: Snapshot; s
   snapRef.current = snap
   useEffect(() => {
     let dead = false
-    fetch('/api/city')
+    apiFetch('/api/city')
       .then((r) => r.json())
       .then((d: { buildings: Building[] }) => {
         if (dead || !cv.current || !lay.current) return
