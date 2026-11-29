@@ -29,6 +29,7 @@
 12. [Test ve doğrulama](#12-test-ve-doğrulama)
 13. [Yol haritası](#13-yol-haritası)
 14. [Kaynakça](#14-kaynakça)
+15. [Üçüncü taraf bileşenler](#15-üçüncü-taraf-bileşenler)
 
 ---
 
@@ -520,7 +521,7 @@ cargo test -p gc-core      # 4 test
 - [ ] Otomatik arayüz testleri (Playwright) ve motor için daha fazla birim test (tahsis dengesi, ledger doğrulaması, deney istatistiği).
 - [ ] Kaynakların tam metin doğrulaması (K4–K7, K10).
 
-**Yarışma bağlamı:** Proje, *Hackat10 — İklim Değişikliği Hackathonu* (Enerjisa + EduCat Skills) için hazırlanmaktadır; teslim için 14 sayfalık pitch deck ayrıca hazırlanır. İddia ve istatistikler bu depodaki kaynaklı verilerden alınır.
+**Yarışma bağlamı:** Proje, *Hackat10 — İklim Değişikliği Hackathonu* için hazırlanan bir yarışma projesidir; organizatörlerin (Enerjisa, EduCat Skills) resmî bir ürünü değildir ve onlarla bağlantılı veya onlar tarafından onaylanmış olduğu iddia edilmez. Teslim için 14 sayfalık pitch deck ayrıca hazırlanır; iddia ve istatistikler bu depodaki kaynaklı verilerden alınır.
 
 ---
 
@@ -540,3 +541,11 @@ Tam künyeler, "bu projenin aldığı şey" ve "nasıl doğrulandı" notlarıyla
 | **K8** | CCRI (2022), *The Merge* | konsensüs tasarımının enerjiye etkisi (−%99,988) | PDF indirilip tablolar okundu (sipariş edilmiş rapor) |
 | **K9** | Mengelkamp vd. (2018), *Brooklyn Microgrid*, Applied Energy 210 | blockchain mikro şebeke pazarı öncülü | DOI çözüldü, tam metin okunmadı |
 | **K10** | Saleh & Cevik (2025), Sensors 25(21) 6622 | enerji farkındalıklı doğrulayıcı seçimi önceden önerilmiş | yalnızca arama özeti görüldü |
+
+---
+
+## 15. Üçüncü taraf bileşenler
+
+- **DejaVu Sans** (PDF raporlarında Türkçe karakterler için gömülüdür): Bitstream Vera / DejaVu lisansı; telif ve izin metni [`crates/gc-server/assets/DEJAVU-LICENSE.txt`](crates/gc-server/assets/DEJAVU-LICENSE.txt) dosyasındadır.
+- Rust ve npm bağımlılıkları `Cargo.lock` ve `web/package-lock.json` içinde sabitlenmiştir; kendi lisanslarıyla gelir.
+- Görsel referans: tasarım sırasında bir inverter izleme uygulamasının ekran görüntüsüne yalnızca teknik referans olarak bakıldı; hiçbir görsel varlık kopyalanmadı, tüm 3D modeller bu projeye aittir.
