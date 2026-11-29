@@ -4,6 +4,7 @@ import { api, cityCtl, post, scenarios, useHistory } from '../api'
 import { clock, kw, kwh, n, pct, sci, short } from '../format'
 import { LineChart } from '../ui/LineChart'
 import type { Building, ExpStatus, Pick, Sample, Snapshot, Tx } from '../types'
+import { apiFetch, apiUrl } from '../session'
 
 const COL = { solar: 'var(--v-solar)', wind: 'var(--v-wind)', green: 'var(--v-green)', grid: 'var(--v-grid)', load: 'var(--v-load)' }
 const hx = (s: Sample[]) => s.map((x) => x.t_abs / 3600)
@@ -301,12 +302,12 @@ export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode })
   const [blocks, setBlocks] = useState(20)
   const [err, setErr] = useState('')
   useEffect(() => {
-    fetch('/api/consensus/risk').then((r) => r.json()).then((d) => setRisk(d.points)).catch(() => {})
+    apiFetch('/api/consensus/risk').then((r) => r.json()).then((d) => setRisk(d.points)).catch(() => {})
   }, [c.n, c.m])
   useEffect(() => {
     let id = 0
     const poll = () =>
-      fetch('/api/consensus/experiment')
+      apiFetch('/api/consensus/experiment')
         .then((r) => r.json())
         .then((d: ExpStatus) => {
           setExp(d)
@@ -375,7 +376,7 @@ export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode })
               {[6, 10, 20, 50].map((b) => <option key={b} value={b}>{b} blok</option>)}
             </select>
             <button className="btn primary" onClick={run} disabled={exp?.running}>{exp?.running ? `çalışıyor %${n((exp.progress ?? 0) * 100, 0)}` : 'Deneyi çalıştır'}</button>
-            <button className="btn" onClick={() => window.open('/api/report/konsensus.pdf', '_blank')}>PDF rapor</button>
+            <button className="btn" onClick={() => window.open(apiUrl('/api/report/konsensus.pdf'), '_blank')}>PDF rapor</button>
           </span>
         }
       >
@@ -412,9 +413,9 @@ export function LedgerView({ snap, top }: { snap: Snapshot; top: ReactNode }) {
   const [ver, setVer] = useState<{ ok: boolean; first_bad: number | null; blocks: number; tip: string } | null>(null)
   const h = snap.ledger.height
   useEffect(() => {
-    fetch('/api/ledger').then((r) => r.json()).then((d) => setBlocks(d.blocks)).catch(() => {})
+    apiFetch('/api/ledger').then((r) => r.json()).then((d) => setBlocks(d.blocks)).catch(() => {})
   }, [h])
-  const verify = () => fetch('/api/ledger/verify').then((r) => r.json()).then(setVer)
+  const verify = () => apiFetch('/api/ledger/verify').then((r) => r.json()).then(setVer)
   return (
     <main className="main">
       {top}
@@ -501,10 +502,10 @@ export function ScenariosView({ snap, top }: { snap: Snapshot; top: ReactNode })
       <Panel title="Zaman">
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
           <button className={`btn ${t.paused ? 'on' : ''}`} onClick={() => api.control({ paused: !t.paused })}>{t.paused ? '▶ devam' : '❚❚ duraklat'}</button>
-          {[1, 10, 60, 600, 1800].map((s) => <button key={s} className={`btn ${t.speed === s ? 'on' : ''}`} onClick={() => api.control({ speed: s, paused: false })}>{s}×</button>)}
-          <button className="btn" onClick={() => api.control({ reset: true })}>Simülasyonu baştan başlat (13:40)</button>
+          {[1, 10, 60, 600].map((s) => <button key={s} className={`btn ${t.speed === s ? 'on' : ''}`} onClick={() => api.control({ speed: s, paused: false })}>{s}×</button>)}
+          <button className="btn" onClick={() => api.control({ reset: true })}>Bu oturumu baştan başlat (13:40)</button>
         </div>
-        <div className="note" style={{ marginTop: 8 }}>Simüle saat {t.date} {t.clock} · gün doğumu {t.sunrise} · gün batımı {t.sunset}. 1× gerçek zaman, 60× bir saniyede bir dakika, 600× bir saniyede on dakika. Senaryo hava koşullarını değiştirir; evlerin durumu korunur.</div>
+        <div className="note" style={{ marginTop: 8 }}>Simüle saat {t.date} {t.clock} · gün doğumu {t.sunrise} · gün batımı {t.sunset}. 1× gerçek zaman, 60× bir saniyede bir dakika, 600× bir saniyede on dakika. Senaryo hava koşullarını değiştirir; evlerin durumu korunur. Bu simülasyon yalnızca bu cihaza aittir: yaptığınız hiçbir değişiklik başka ziyaretçilerin simülasyonunu etkilemez, onlarınki de sizinkini. Sekmeyi kapatınca zaman durur, geri döndüğünüzde kaldığınız yerden devam eder (uzun süre boş kalan oturum silinir).</div>
       </Panel>
     </main>
   )
@@ -513,7 +514,7 @@ export function ScenariosView({ snap, top }: { snap: Snapshot; top: ReactNode })
 /* ---------------- Raporlar ---------------- */
 export function ReportsView({ snap, homeId, top }: { snap: Snapshot; homeId: string; top: ReactNode }) {
   const [hid, setHid] = useState(homeId)
-  const open = (k: string) => window.open(`/api/report/${k}.pdf`, '_blank')
+  const open = (k: string) => window.open(apiUrl(`/api/report/${k}.pdf`), '_blank')
   return (
     <main className="main scroll">
       {top}

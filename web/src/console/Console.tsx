@@ -7,6 +7,7 @@ import { GridDiagram } from './GridDiagram'
 import type { Building, Pick, Snapshot } from '../types'
 import { ProjectView } from './ProjectView'
 import { ConsensusView, HomesView, LedgerView, LinesView, PlantsView, ReportsView, ScenariosView, SettingsView, SharingView } from './views'
+import { apiFetch, apiUrl } from '../session'
 
 export type ViewId = 'project' | 'overview' | 'map' | 'homes' | 'plants' | 'lines' | 'sharing' | 'consensus' | 'ledger' | 'scenarios' | 'reports' | 'settings'
 
@@ -378,7 +379,7 @@ function ConsensusCard({ snap, go }: { snap: Snapshot; go: (v: ViewId) => void }
 }
 
 function ReportsCard({ homeId }: { homeId: string }) {
-  const open = (k: string) => window.open(`/api/report/${k}.pdf`, '_blank')
+  const open = (k: string) => window.open(apiUrl(`/api/report/${k}.pdf`), '_blank')
   return (
     <div className="card">
       <div className="h"><span>Anlık raporlar</span></div>
@@ -409,7 +410,7 @@ export function Console({ snap, conn, homeId, setHomeId, win, setWin }: { snap: 
   const [view, setView] = useState<ViewId>('overview')
   const [buildings, setBuildings] = useState<Building[]>([])
   useEffect(() => {
-    fetch('/api/city').then((r) => r.json()).then((d) => setBuildings(d.buildings)).catch(() => {})
+    apiFetch('/api/city').then((r) => r.json()).then((d) => setBuildings(d.buildings)).catch(() => {})
   }, [])
   const [pick, setPick] = useState<Pick>({ type: 'asset', id: 'DGKÇS-1' })
   const onPick = (p: Pick) => {
@@ -457,6 +458,7 @@ export function Console({ snap, conn, homeId, setHomeId, win, setWin }: { snap: 
             <br />tick 250 ms · hız {t.paused ? 'durdu' : `${t.speed}×`}
             <br />{buildings.length} bina + 20 ev · 6 tesis
             <br />{snap.consensus.n} doğrulayıcı
+            <br />oturum: yalnız bu cihaza ait
           </div>
         </aside>
 

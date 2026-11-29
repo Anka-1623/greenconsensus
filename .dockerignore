@@ -1,0 +1,10 @@
+.git
+target
+web/node_modules
+web/dist
+docs
+mockups
+web/mockups
+*.log
+CLAUDE.md
+CLAUDE.local.md
