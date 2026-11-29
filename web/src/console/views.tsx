@@ -9,7 +9,7 @@ const COL = { solar: 'var(--v-solar)', wind: 'var(--v-wind)', green: 'var(--v-gr
 const hx = (s: Sample[]) => s.map((x) => x.t_abs / 3600)
 const hfmt = (h: number) => clock(((h % 24) + 24) % 24)
 
-function Panel({ title, right, children, style }: { title: string; right?: ReactNode; children: ReactNode; style?: React.CSSProperties }) {
+export function Panel({ title, right, children, style }: { title: string; right?: ReactNode; children: ReactNode; style?: React.CSSProperties }) {
   return (
     <div className="panel" style={style}>
       <div className="h"><span>{title}</span>{right}</div>
@@ -154,9 +154,9 @@ export function PlantsView({ snap, onPick, top }: { snap: Snapshot; onPick: (p: 
           ]}
         />
       </Panel>
-      <Panel title="CO₂ salımı · son 24 saat" right={<span>bugün {n(c.day.co2_kg / 1000, 1)} t · yenilenebilir sayesinde önlenen {n(c.day.co2_avoided_kg / 1000, 1)} t</span>}>
+      <Panel title="CO₂ salımı · son 24 saat" right={<span>bugün {n(c.day.co2_kg / 1000, 1)} t · yenilenebilir sayesinde önlenen {n(c.day.co2_avoided_avg_kg / 1000, 1)}–{n(c.day.co2_avoided_kg / 1000, 1)} t</span>}>
         <LineChart xs={xs} unit="t/sa" height={120} xFmt={hfmt} yMin={0} yFmt={(v) => n(v, 1)} series={[{ name: 'CO₂', color: COL.solar, values: H.map((x) => (x.co2_kg_h ?? 0) / 1000) }]} />
-        <div className="note">Katsayılar varsayım: doğalgaz {n(c.ef_gas, 2)} kg CO₂/kWh, ulusal şebeke {n(c.ef_grid, 2)} kg CO₂/kWh (kaynakla doğrulanacak). "Önlenen": şehirde kullanılan yenilenebilir enerji, aynı enerjiyi doğalgazla üretmeye göre.</div>
+        <div className="note">Bölge: {c.region}. Katsayılar kaynaklıdır: doğalgaz {n(c.ef_gas * 1000, 0)} g CO₂/kWh (IPCC AR5 doğrudan salım medyanı, IPCC 2006 ile çapraz kontrol), şebeke {n(c.ef_grid * 1000, 1)} g CO₂e/kWh (EEA, EU-27, 2024). "Önlenen" bir aralıktır: alt sınır yenilenebilirin AB şebeke ortalamasının, üst sınır marjinal doğalgaz santralinin yerini aldığı varsayımı. Yaşam döngüsü salımı dahil değil. Kaynakça ve sınırlar: Araştırma özeti.</div>
       </Panel>
       <div className="note">Çamlık topluluk tesisleri</div>
       <div className="grid3">
@@ -298,7 +298,7 @@ export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode })
   const c = snap.consensus
   const [risk, setRisk] = useState<RiskPt[]>([])
   const [exp, setExp] = useState<ExpStatus | null>(null)
-  const [blocks, setBlocks] = useState(10)
+  const [blocks, setBlocks] = useState(20)
   const [err, setErr] = useState('')
   useEffect(() => {
     fetch('/api/consensus/risk').then((r) => r.json()).then((d) => setRisk(d.points)).catch(() => {})
@@ -395,6 +395,8 @@ export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode })
         </table>
         <div className="note" style={{ marginTop: 8 }}>
           {R ? `Son deney: ${exp?.started_at} · ${R.blocks} blok · ${R.signature}. ` : ''}
+          {R?.cpu_reduction_pct ? `CPU süresi azalması (GreenConsensus, PBFT'ye göre, eşleşmiş ${R.cpu_reduction_pct.n} küme): −%${n(R.cpu_reduction_pct.mean, 1)} ± ${n(R.cpu_reduction_pct.ci95, 1)} (%95 güven aralığı). ` : ''}
+          {R?.energy_reduction_pct ? `Enerji azalması (RAPL): −%${n(R.energy_reduction_pct.mean, 1)} ± ${n(R.energy_reduction_pct.ci95, 1)}. ` : ''}
           {snap.rapl.readable ? 'RAPL sayaçları okunuyor; enerji boşta tüketim düşülmeden ve düşülerek PDF raporda verilir.' : <>Enerji ölçümü için RAPL okuma izni gerekir: <code>{snap.rapl.hint}</code> (yeniden başlatınca sıfırlanır). İzin yokken enerji satırı boş kalır; tahmin yazılmaz.</>}
           {' '}GreenConsensus'ta sertifikanın komite dışındaki düğümlere ek bir ağ adımıyla gitmesi gecikmeyi biraz artırır; bu bir ödünleşimdir ve gizlenmez. Ölçüm tek bilgisayarda yapılır, gerçek dağıtık ağı temsil etmez.
         </div>
@@ -516,8 +518,9 @@ export function ReportsView({ snap, homeId, top }: { snap: Snapshot; homeId: str
     <main className="main scroll">
       {top}
       <div className="grid3">
-        <button className="scencard" onClick={() => open('gunluk')}><b>Günlük şebeke özeti</b><span>Bugünkü üretim, tüketim, paylaşım, 24 saatlik grafik, 20 evin tablosu, trafo ve kayıt defteri durumu.</span><span className="ok">PDF aç ›</span></button>
-        <button className="scencard" onClick={() => open('konsensus')}><b>Konsensüs deney raporu</b><span>Yöntem, komite boyutu–risk–mesaj tablosu, son deneyin ölçümleri ve sınırlar.</span><span className="ok">PDF aç ›</span></button>
+        <button className="scencard" onClick={() => open('gunluk')}><b>Günlük şebeke özeti</b><span>Üretim, tüketim, paylaşım, 24 saatlik grafik, 20 evin tablosu, AB katsayılı CO₂ bölümü ve kaynakça.</span><span className="ok">PDF aç ›</span></button>
+        <button className="scencard" onClick={() => open('ozet')}><b>Proje özeti ve kaynakça</b><span>Araştırma sorusu, problem, çözüm, vaat–kanıt tablosu, AB'ye uyarlanmış CO₂ katsayıları, sınırlar ve doğrulama notlu kaynakça.</span><span className="ok">PDF aç ›</span></button>
+        <button className="scencard" onClick={() => open('konsensus')}><b>Konsensüs deney raporu</b><span>Araştırma sorusunun cevabı, vaat–kanıt tablosu, yöntem, komite–risk–mesaj tablosu, ölçümler, sınırlar ve kaynakça.</span><span className="ok">PDF aç ›</span></button>
         <div className="scencard">
           <b>Ev enerji raporu</b>
           <span>Ekipman, bugünkü enerji, cihaz durumu ve o eve ait tahsisler.</span>

@@ -2,6 +2,7 @@
 
 use gc_core::consensus::{p_fail, ExperimentResult};
 use gc_core::rapl;
+use gc_core::sources::{self, Item, Project, Row};
 use gc_core::sim::{clock, date_label, Sim, CBAT_KWH, GES_KWP, RES_KW, TR_KVA};
 use printpdf::*;
 use std::io::Cursor;
@@ -90,12 +91,17 @@ impl Pdf {
     }
 
     fn para(&mut self, s: &str) {
+        self.para_sized(s, 8.5, 105, 0x3A3F47, false);
+    }
+
+    fn para_sized(&mut self, s: &str, size: f32, maxc: usize, color: u32, bold: bool) {
+        let step = size * 0.52;
         let mut line = String::new();
         for w in s.split(' ') {
-            if line.chars().count() + w.chars().count() > 105 {
+            if line.chars().count() + w.chars().count() > maxc {
                 self.need(5.0);
-                self.text_c(12.0, self.y, 8.5, false, &line, 0x3A3F47);
-                self.y -= 4.4;
+                self.text_c(12.0, self.y, size, bold, &line, color);
+                self.y -= step;
                 line.clear();
             }
             if !line.is_empty() {
@@ -105,10 +111,84 @@ impl Pdf {
         }
         if !line.is_empty() {
             self.need(5.0);
-            self.text_c(12.0, self.y, 8.5, false, &line, 0x3A3F47);
-            self.y -= 4.4;
+            self.text_c(12.0, self.y, size, bold, &line, color);
+            self.y -= step;
         }
         self.y -= 1.5;
+    }
+
+    /// Numbered claims, each tagged with how it is known and which references back it.
+    fn items(&mut self, list: &[Item]) {
+        for it in list {
+            let refs = if it.refs.is_empty() { String::new() } else { format!(" · {}", it.refs.join(", ")) };
+            self.para(&format!("{} [{}{}] {}", it.id, it.tag, refs, it.text));
+        }
+    }
+
+    fn promises(&mut self, rows: &[Row]) {
+        for r in rows {
+            let (label, color) = match r.status {
+                "ok" => ("karşılandı", 0x1B8F5A),
+                "tradeoff" => ("karşılandı, bedeli var", 0xB7791F),
+                "partial" => ("kısmen", 0xB7791F),
+                "unmeasured" => ("ÖLÇÜLEMEDİ", 0xC0392B),
+                "pending" => ("ölçülmedi", 0x6B6F76),
+                _ => ("karşılanmadı", 0xC0392B),
+            };
+            self.need(16.0);
+            self.text_c(12.0, self.y, 8.5, true, &format!("{} · {} · {}", r.id, label, r.tag), color);
+            self.y -= 4.4;
+            self.para_sized(r.promise, 8.5, 105, 0x17181A, true);
+            self.para(&format!("Kanıt: {}", r.evidence));
+        }
+    }
+
+    fn verdict(&mut self, v: &sources::Verdict) {
+        let color = match v.level {
+            "supported" => 0x1B8F5A,
+            "partial" | "pending" => 0xB7791F,
+            _ => 0xC0392B,
+        };
+        self.need(24.0);
+        self.rect(12.0, self.y - 1.0, 1.6, 5.0, color);
+        self.text_c(16.0, self.y, 9.5, true, "Araştırma sorusunun cevabı (şu anki kanıta göre)", color);
+        self.y -= 5.5;
+        self.para_sized(&v.text, 9.0, 100, 0x17181A, true);
+    }
+
+    fn emission_table(&mut self, pr: &Project) {
+        let rows: Vec<Vec<String>> = pr
+            .emission
+            .iter()
+            .map(|e| {
+                vec![
+                    e.source.to_string(),
+                    tr(e.operating_g, 1),
+                    e.range.map(|(a, b)| format!("{}–{}", tr(a, 0), tr(b, 0))).unwrap_or_else(|| "—".into()),
+                    e.lifecycle_g.map(|g| tr(g, 0)).unwrap_or_else(|| "—".into()),
+                    e.refs.join(", "),
+                ]
+            })
+            .collect();
+        self.table(&[("Kaynak", 62.0), ("İşletme g/kWh", 30.0), ("Aralık", 26.0), ("Yaşam döngüsü*", 38.0), ("Kaynakça", 30.0)], &rows);
+        for e in &pr.emission {
+            self.para_sized(&format!("• {}: {}", e.source, e.basis), 7.4, 125, 0x6B6F76, false);
+        }
+        self.para_sized("* Yaşam döngüsü medyanı bilgi içindir; toplamlara girmez.", 7.4, 125, 0x6B6F76, false);
+        self.para(&pr.emission_note);
+    }
+
+    fn references(&mut self, ids: &[&str]) {
+        self.h2("Kaynakça");
+        for id in ids {
+            if let Some(r) = sources::reference(id) {
+                self.need(26.0);
+                self.para_sized(&format!("[{}] {}", r.id, r.cite), 8.0, 112, 0x17181A, true);
+                self.para_sized(&format!("Kullanım: {}", r.used), 7.6, 118, 0x3A3F47, false);
+                self.para_sized(&format!("Doğrulama (28 Kas 2026): {}", r.checked), 7.6, 118, 0x6B6F76, false);
+                self.para_sized(r.url, 7.0, 135, 0x2B6CB0, false);
+            }
+        }
     }
 
     fn kpis(&mut self, items: &[(&str, String)]) {
@@ -196,8 +276,9 @@ pub fn build(s: &Sim, kind: &str, exp: Option<&ExperimentResult>) -> Result<Vec<
     match kind {
         "gunluk" => daily(s, &stamp),
         "konsensus" => consensus(s, &stamp, exp),
+        "ozet" => summary(s, &stamp, exp),
         k if k.starts_with("ev-") => home(s, &stamp, &k[3..]),
-        _ => Err("rapor türü: gunluk, konsensus, ev-E07".into()),
+        _ => Err("rapor türü: gunluk, konsensus, ozet, ev-E07".into()),
     }
 }
 
@@ -227,25 +308,30 @@ fn daily(s: &Sim, stamp: &str) -> Result<Vec<u8>, String> {
     ));
     let c = &s.city;
     let cd = &c.day;
-    p.h2("Şehir ve CO₂ (bugün)");
+    let pr = sources::project(s, None);
+    p.h2("Şehir ve CO₂ (bugün) · bölge: AB (EU-27)");
     p.kpis(&[
         ("Şehir tüketimi", format!("{} MWh", tr(cd.load_kwh / 1000.0, 1))),
         ("Yenilenebilir", format!("{} MWh", tr((cd.rooftop_kwh + cd.ges2_kwh + cd.res2_kwh) / 1000.0, 1))),
         ("Doğalgaz (DGKÇS-1)", format!("{} MWh", tr(cd.plant_kwh / 1000.0, 1))),
         ("CO₂ salımı", format!("{} t", tr(cd.co2_kg / 1000.0, 1))),
-        ("Önlenen CO₂", format!("{} t", tr(cd.co2_avoided_kg / 1000.0, 1))),
+        ("Önlenen CO₂ (alt–üst)", format!("{}–{} t", tr(cd.co2_avoided_avg_kg / 1000.0, 1), tr(cd.co2_avoided_kg / 1000.0, 1))),
     ]);
     p.para(&format!(
-        "{} bina (apartman, plaza, AVM, okul, cami, OSB fabrikaları) toplu yük profiliyle simüle edilir. Yenilenebilir: GES-2 {} MWh, RES-2 {} MWh, çatılar {} MWh. Ulusal şebekeden alınan {} MWh, verilen {} MWh. Emisyon katsayıları varsayımdır (doğalgaz {} kg/kWh, şebeke {} kg/kWh) ve kaynakla doğrulanacaktır.",
+        "{} bina (apartman, plaza, AVM, okul, cami, OSB fabrikaları) toplu yük profiliyle simüle edilir. Yenilenebilir: GES-2 {} MWh, RES-2 {} MWh, çatılar {} MWh. Ulusal şebekeden alınan {} MWh, verilen {} MWh.",
         c.buildings.len(),
         tr(cd.ges2_kwh / 1000.0, 1),
         tr(cd.res2_kwh / 1000.0, 1),
         tr(cd.rooftop_kwh / 1000.0, 1),
         tr(cd.import_kwh / 1000.0, 1),
         tr(cd.export_kwh / 1000.0, 1),
-        tr(gc_core::city::EF_GAS, 2),
-        tr(gc_core::city::EF_GRID, 2)
     ));
+    p.para(&format!(
+        "Salım = DGKÇS-1 üretimi × {} kg/kWh + şebekeden alınan × {} kg/kWh. Katsayılar varsayım değildir; aşağıdaki kaynaklardan alınmış ve AB (EU-27) bölgesine göre uyarlanmıştır.",
+        tr(gc_core::city::EF_GAS, 3),
+        tr(gc_core::city::EF_GRID, 3)
+    ));
+    p.emission_table(&pr);
     p.h2("Çamlık mikro şebekesi");
     let ds = day_start(s);
     let hs: Vec<_> = s.history.iter().filter(|x| x.t_abs >= ds).collect();
@@ -303,12 +389,20 @@ fn daily(s: &Sim, stamp: &str) -> Result<Vec<u8>, String> {
         s.ledger.next_tx,
         if ok { "doğrulandı".to_string() } else { format!("{:?}. blokta bozuk", bad) }
     ));
+    p.references(&["K1", "K2", "K3", "K4"]);
     p.finish()
 }
 
 fn consensus(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec<u8>, String> {
     let mut p = Pdf::new("Konsensüs deney raporu", stamp)?;
     let (n, m, k) = (s.pool.cfg.n, s.pool.m, s.pool.k);
+    let pr = sources::project(s, exp);
+    p.h2("Araştırma sorusu");
+    p.para(pr.question);
+    p.verdict(&pr.verdict);
+    p.h2("Vaat ve kanıt");
+    p.para("Her vaat için durum ve nasıl bilindiği (ölçüldü / hesaplandı / model) yazılıdır. Ölçülemeyen bir şey tahmin edilerek doldurulmaz.");
+    p.promises(&pr.promise);
     p.h2("Yöntem");
     p.para(&format!(
         "Referans: her blokta {n} doğrulayıcının tamamının oy verdiği PBFT tarzı BFT. GreenConsensus: blok hash'inden deterministik seçilen k kişilik komite. \
@@ -374,7 +468,31 @@ fn consensus(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec
         p.para(&format!("RAPL ölçümünü açmak için: {} (yeniden başlatınca sıfırlanır).", st.hint));
     }
     p.h2("Sınırlar");
-    p.para("Ölçüm tek bilgisayarda yapılır; doğrulayıcılar aynı süreçte simüle edilir, ağ gecikmesi düzgün dağılımdan örneklenir. Sonuçlar gerçek dağıtık bir ağın enerji tüketimini temsil etmez; iki yöntemin aynı koşullarda göreli maliyetini gösterir.");
+    p.items(&pr.limits);
+    p.references(&["K5", "K6", "K7", "K8", "K9", "K10"]);
+    p.finish()
+}
+
+/// Project statement, evidence table and the full reference list on one document.
+fn summary(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec<u8>, String> {
+    let mut p = Pdf::new("Proje özeti ve kaynakça", stamp)?;
+    let pr = sources::project(s, exp);
+    p.h2("Araştırma sorusu");
+    p.para(pr.question);
+    p.verdict(&pr.verdict);
+    p.h2("Problem");
+    p.items(&pr.problem);
+    p.h2("Çözüm");
+    p.items(&pr.solution);
+    p.h2("Vaat ve kanıt");
+    p.para("Her satırda vaat, durumu ve nasıl bilindiği yazılıdır. Köşeli parantezdeki etiket: kaynaklı = bir kaynaktan alındı; hesaplandı = kesin hesap (ör. hipergeometrik risk); ölçüldü = bu bilgisayarda ölçüldü; model = simülasyon; varsayım = kabul. K1… numaraları kaynakçaya gider.");
+    p.promises(&pr.promise);
+    p.h2("CO₂ yöntemi ve katsayılar · bölge: AB (EU-27)");
+    p.emission_table(&pr);
+    p.h2("Sınırlar");
+    p.items(&pr.limits);
+    let ids: Vec<&str> = pr.references.iter().map(|r| r.id).collect();
+    p.references(&ids);
     p.finish()
 }
 

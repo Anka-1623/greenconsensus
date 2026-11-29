@@ -254,6 +254,30 @@ pub struct ModeStats {
     pub energy_net_j_per_block: Option<f64>,
 }
 
+/// Mean with a 95 % confidence half-width (Student t) over `n` paired chunks.
+#[derive(Clone, Debug, Serialize)]
+pub struct Stat {
+    pub mean: f64,
+    pub ci95: f64,
+    pub n: usize,
+}
+
+const T95: [f64; 30] = [
+    12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074,
+    2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042,
+];
+
+pub fn stat(xs: &[f64]) -> Option<Stat> {
+    let n = xs.len();
+    if n < 2 {
+        return None;
+    }
+    let mean = xs.iter().sum::<f64>() / n as f64;
+    let var = xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n as f64 - 1.0);
+    let t = if n - 1 <= 30 { T95[n - 2] } else { 1.96 };
+    Some(Stat { mean, ci95: t * (var / n as f64).sqrt(), n })
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct ExperimentResult {
     pub blocks: usize,
@@ -267,6 +291,10 @@ pub struct ExperimentResult {
     pub idle_w: Option<f64>,
     pub pbft: ModeStats,
     pub green: ModeStats,
+    /// Paired per-chunk reduction of CPU time, GreenConsensus vs PBFT (percent, positive = less work).
+    pub cpu_reduction_pct: Option<Stat>,
+    /// Same for RAPL package energy; `None` when RAPL could not be read.
+    pub energy_reduction_pct: Option<Stat>,
     pub note: String,
 }
 
@@ -341,12 +369,16 @@ pub fn run_experiment(pool: &Pool, blocks: usize, seed: u64, progress: &dyn Fn(f
     let mut done = 0usize;
     let mut b = 0usize;
     let mut flip = false;
+    let (mut cpu_red, mut en_red) = (Vec::<f64>::new(), Vec::<f64>::new());
     while b < blocks {
         let end = (b + chunk).min(blocks);
         let order = if flip { [Mode::Green, Mode::Pbft] } else { [Mode::Pbft, Mode::Green] };
         flip = !flip;
+        let mut chunk = [(0.0f64, None::<f64>); 2];
         for mode in order {
-            let a = &mut acc[if mode == Mode::Pbft { 0 } else { 1 }];
+            let idx = if mode == Mode::Pbft { 0 } else { 1 };
+            let a = &mut acc[idx];
+            let (cpu0, uj0) = (a.cpu, a.uj);
             let e0 = rapl::read_uj();
             let t0 = Instant::now();
             for i in b..end {
@@ -358,11 +390,22 @@ pub fn run_experiment(pool: &Pool, blocks: usize, seed: u64, progress: &dyn Fn(f
                 a.cpu += r.cpu_ms;
             }
             a.wall += t0.elapsed().as_secs_f64();
+            let mut e_chunk = None;
             if let (Some(x), Some(y)) = (e0, rapl::read_uj()) {
                 a.uj += rapl::delta_uj(x, y);
+                e_chunk = Some((a.uj - uj0) as f64);
             }
+            chunk[idx] = (a.cpu - cpu0, e_chunk);
             done += end - b;
             progress(done as f64 / (2 * blocks) as f64);
+        }
+        if chunk[0].0 > 0.0 {
+            cpu_red.push((1.0 - chunk[1].0 / chunk[0].0) * 100.0);
+        }
+        if let (Some(p), Some(g)) = (chunk[0].1, chunk[1].1) {
+            if p > 0.0 {
+                en_red.push((1.0 - g / p) * 100.0);
+            }
         }
         b = end;
     }
@@ -380,6 +423,8 @@ pub fn run_experiment(pool: &Pool, blocks: usize, seed: u64, progress: &dyn Fn(f
         idle_w,
         pbft: ap.stats(Mode::Pbft, n, blocks, rapl_ok, idle_w),
         green: ag.stats(Mode::Green, pool.k, blocks, rapl_ok, idle_w),
+        cpu_reduction_pct: stat(&cpu_red),
+        energy_reduction_pct: stat(&en_red),
         note: "Tek makinede ölçüldü; ağ gecikmesi simüle (düzgün dağılım). Gerçek dağıtık ağı temsil etmez.".into(),
     }
 }

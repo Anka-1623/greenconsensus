@@ -16,9 +16,12 @@ pub const RES2_UNITS: usize = 4;
 pub const RES2_UNIT_KW: f64 = 2500.0;
 pub const PLANT_KW: f64 = 24000.0;
 pub const TM_MVA: f64 = 50.0;
-/// Assumed emission factors (kg CO2 per kWh). Typical literature values, to be verified with a source.
-pub const EF_GAS: f64 = 0.37;
-pub const EF_GRID: f64 = 0.44;
+/// Emission factors, kg CO2e per kWh of electricity, adapted to the EU-27 (see `sources.rs`, K1–K3).
+/// A unit test keeps these equal to the sourced values.
+/// Gas combined cycle, direct emissions: IPCC AR5 Annex III Table A.III.2 median, 370 g/kWh (K2, cross-checked with K3).
+pub const EF_GAS: f64 = 0.370;
+/// Grid electricity: EEA, EU-27 greenhouse gas intensity of electricity generation, 2024: 183.4 g CO2e/kWh (K1).
+pub const EF_GRID: f64 = 0.1834;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Building {
@@ -96,7 +99,10 @@ pub struct CityDay {
     pub import_kwh: f64,
     pub export_kwh: f64,
     pub co2_kg: f64,
+    /// Upper bound: local renewables are assumed to displace the marginal gas plant.
     pub co2_avoided_kg: f64,
+    /// Lower bound: local renewables are assumed to displace average EU grid electricity.
+    pub co2_avoided_avg_kg: f64,
     pub ev_hub_kwh: f64,
     pub unserved_kwh: f64,
     pub curtailed_kwh: f64,
@@ -461,6 +467,7 @@ impl City {
         d.export_kwh += self.export_kw * dth;
         d.co2_kg += self.co2_rate_kg_h * dth;
         d.co2_avoided_kg += used_renew * EF_GAS * dth;
+        d.co2_avoided_avg_kg += used_renew * EF_GRID * dth;
         d.ev_hub_kwh += ev_hub * dth;
         d.unserved_kwh += self.unserved_kw * dth;
         d.curtailed_kwh += self.curtailed_kw * dth;

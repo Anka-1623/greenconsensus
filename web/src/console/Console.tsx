@@ -5,9 +5,10 @@ import { kw, kwh, n, pct, short } from '../format'
 import { Grid3D } from '../three/View3D'
 import { GridDiagram } from './GridDiagram'
 import type { Building, Pick, Snapshot } from '../types'
+import { ProjectView } from './ProjectView'
 import { ConsensusView, HomesView, LedgerView, LinesView, PlantsView, ReportsView, ScenariosView, SettingsView, SharingView } from './views'
 
-export type ViewId = 'overview' | 'map' | 'homes' | 'plants' | 'lines' | 'sharing' | 'consensus' | 'ledger' | 'scenarios' | 'reports' | 'settings'
+export type ViewId = 'project' | 'overview' | 'map' | 'homes' | 'plants' | 'lines' | 'sharing' | 'consensus' | 'ledger' | 'scenarios' | 'reports' | 'settings'
 
 const NAV: ([ViewId, string] | string)[] = [
   ['overview', 'Genel bakış'],
@@ -17,6 +18,7 @@ const NAV: ([ViewId, string] | string)[] = [
   ['lines', 'Trafo ve hatlar'],
   ['sharing', 'Enerji paylaşımı'],
   'Teknik',
+  ['project', 'Araştırma özeti'],
   ['consensus', 'Konsensüs'],
   ['ledger', 'Kayıt defteri'],
   ['scenarios', 'Senaryolar'],
@@ -26,6 +28,7 @@ const NAV: ([ViewId, string] | string)[] = [
 ]
 
 const ICON: Record<ViewId, string> = {
+  project: 'M3 2h9v11H3zM5.5 6.5l1.5 1.5 3-3M5.5 10.5h4',
   overview: 'M2 2h5v5H2zM8 2h5v5H8zM2 8h5v5H2zM8 8h5v5H8z',
   map: 'M1.5 3.5l4-1.5 4 1.5 4-1.5v9.5l-4 1.5-4-1.5-4 1.5zM5.5 2v9.5M9.5 3.5V13',
   homes: 'M2 7l5.5-4.5L13 7v6H2zM6 13V9.5h3V13',
@@ -40,6 +43,7 @@ const ICON: Record<ViewId, string> = {
 }
 
 const TITLES: Record<ViewId, string> = {
+  project: 'Araştırma özeti · problem, çözüm, kanıt',
   overview: 'Genel bakış',
   map: 'Şebeke haritası · tek hat şeması',
   homes: 'Evler',
@@ -89,7 +93,7 @@ function Kpis({ snap }: { snap: Snapshot }) {
       <div className="kpi"><small>Şehir tüketimi</small><b>{n(c.load_kw / 1000 + snap.totals.load_kw / 1000, 2)}<u>MW</u></b><div className="d">OSB {mw(osb)} · Çamlık {n(snap.totals.load_kw, 0)} kW</div></div>
       <div className="kpi"><small>Yenilenebilir üretim</small><b className="ok">{n(renew / 1000, 2)}<u>MW</u></b><div className="d">GES-2 {mw(c.ges2_kw, 1)} · RES-2 {mw(c.res2_kw, 1)} · çatılar {mw(c.rooftop_kw + snap.totals.rooftop_kw, 1)}</div></div>
       <div className="kpi"><small>DGKÇS-1 · doğalgaz</small><b style={{ color: '#ff9b6b' }}>{n(c.plant_kw / 1000, 2)}<u>MW</u></b><div className="d">kapasitenin %{n((c.plant_kw / c.plant_rated_kw) * 100, 0)}'i · fosil</div></div>
-      <div className="kpi"><small>CO₂ salımı</small><b>{n(c.co2_kg_h / 1000, 2)}<u>t/sa</u></b><div className="d">bugün {n(c.day.co2_kg / 1000, 1)} t · önlenen {n(c.day.co2_avoided_kg / 1000, 1)} t</div></div>
+      <div className="kpi"><small>CO₂ salımı</small><b>{n(c.co2_kg_h / 1000, 2)}<u>t/sa</u></b><div className="d">bugün {n(c.day.co2_kg / 1000, 1)} t · önlenen {n(c.day.co2_avoided_avg_kg / 1000, 1)}–{n(c.day.co2_avoided_kg / 1000, 1)} t</div></div>
       <div className="kpi"><small>Ulusal şebeke (TM-1)</small>{c.ctl.grid_connected ? <b className="bl">{n(grid / 1000, 2)}<u>MW</u></b> : <b className="rd">ADA<u>modu</u></b>}<div className="d">{!c.ctl.grid_connected ? 'bağlantı kesik' : grid > 1 ? 'şebekeden alınıyor' : grid < -1 ? 'şebekeye veriliyor' : 'dengede'} · Çamlık {c.camlik_kw > 0 ? 'alıyor' : 'veriyor'} {n(Math.abs(c.camlik_kw), 0)} kW</div></div>
     </div>
   )
@@ -205,7 +209,7 @@ function Selected({ snap, pick, setPhoneHome, buildings }: { snap: Snapshot; pic
         <dl className="rows">
           <dt>CO₂ (anlık)</dt><dd>{n((c.plant_kw * c.ef_gas) / 1000, 2)} t/sa</dd>
           <dt>Bugün üretim</dt><dd>{n(c.day.plant_kwh / 1000, 1)} MWh</dd>
-          <dt>Emisyon katsayısı</dt><dd>{n(c.ef_gas, 2)} kg/kWh*</dd>
+          <dt>Emisyon katsayısı</dt><dd>{n(c.ef_gas * 1000, 0)} g/kWh · IPCC AR5</dd>
           <dt>Görev</dt><dd>yenilenebilir yetmeyince</dd>
         </dl>
         <div className="ctlrow">
@@ -214,7 +218,7 @@ function Selected({ snap, pick, setPhoneHome, buildings }: { snap: Snapshot; pic
         <label className="field" style={{ marginTop: 8 }}>Üst sınır: {n(c.ctl.plant_max_kw / 1000, 0)} MW
           <input type="range" min={0} max={c.plant_rated_kw} step={1000} value={c.ctl.plant_max_kw} onChange={(e) => cityCtl({ plant_max_kw: +e.target.value })} />
         </label>
-        <div className="note" style={{ marginTop: 8 }}>*Tipik değer (varsayım), kaynakla doğrulanacak. Santral, güneş ve rüzgârın karşılamadığı açığı kapatır; daha fazla paylaşım = daha az doğalgaz.</div>
+        <div className="note" style={{ marginTop: 8 }}>Katsayı kaynaklıdır: doğrudan (baca) salımı, IPCC AR5 medyanı (aralık 350–490), IPCC 2006 yakıt verisiyle çapraz kontrol edildi. Yaşam döngüsü dahil değil; kaynakça Araştırma özeti sayfasında. Santral, güneş ve rüzgârın karşılamadığı açığı kapatır; daha fazla paylaşım = daha az doğalgaz.</div>
       </div>
     )
   if (pick.type === 'asset' && pick.id === 'TM-1')
@@ -469,6 +473,7 @@ export function Console({ snap, conn, homeId, setHomeId, win, setWin }: { snap: 
         {view === 'plants' && <PlantsView snap={snap} onPick={onPick} top={top('plants')} />}
         {view === 'lines' && <LinesView snap={snap} onSelect={selectHome} onPick={onPick} top={top('lines')} />}
         {view === 'sharing' && <SharingView snap={snap} onSelect={selectHome} top={top('sharing')} />}
+        {view === 'project' && <ProjectView top={top('project')} go={setView} />}
         {view === 'consensus' && <ConsensusView snap={snap} top={top('consensus')} />}
         {view === 'ledger' && <LedgerView snap={snap} top={top('ledger')} />}
         {view === 'scenarios' && <ScenariosView snap={snap} top={top('scenarios')} />}

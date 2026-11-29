@@ -279,6 +279,51 @@ export interface ModeStats {
   energy_net_j_per_block: number | null
 }
 
+export interface Stat {
+  mean: number
+  ci95: number
+  n: number
+}
+
+export interface ProjectItem {
+  id: string
+  text: string
+  /** kaynaklı | hesaplandı | ölçüldü | model | varsayım */
+  tag: string
+  refs: string[]
+}
+
+export interface ProjectRow {
+  id: string
+  promise: string
+  /** ok | tradeoff | partial | unmeasured | pending | fail */
+  status: string
+  evidence: string
+  tag: string
+}
+
+export interface Reference {
+  id: string
+  cite: string
+  url: string
+  used: string
+  checked: string
+}
+
+export interface Project {
+  region_id: string
+  region_name: string
+  question: string
+  problem: ProjectItem[]
+  solution: ProjectItem[]
+  promise: ProjectRow[]
+  verdict: { level: 'supported' | 'partial' | 'pending' | 'not_supported'; text: string }
+  emission: { source: string; operating_g: number; range: [number, number] | null; lifecycle_g: number | null; basis: string; refs: string[] }[]
+  emission_note: string
+  limits: ProjectItem[]
+  references: Reference[]
+}
+
 export interface ExpStatus {
   running: boolean
   progress: number
@@ -296,6 +341,8 @@ export interface ExpStatus {
     idle_w: number | null
     pbft: ModeStats
     green: ModeStats
+    cpu_reduction_pct: Stat | null
+    energy_reduction_pct: Stat | null
     note: string
   } | null
 }
@@ -353,7 +400,8 @@ export interface City {
   res2_unit_kw: number
   ef_gas: number
   ef_grid: number
-  day: { load_kwh: number; rooftop_kwh: number; ges2_kwh: number; res2_kwh: number; plant_kwh: number; import_kwh: number; export_kwh: number; co2_kg: number; co2_avoided_kg: number; ev_hub_kwh: number; unserved_kwh: number; curtailed_kwh: number; shifted_kwh: number }
+  region: string
+  day: { load_kwh: number; rooftop_kwh: number; ges2_kwh: number; res2_kwh: number; plant_kwh: number; import_kwh: number; export_kwh: number; co2_kg: number; co2_avoided_kg: number; co2_avoided_avg_kg: number; ev_hub_kwh: number; unserved_kwh: number; curtailed_kwh: number; shifted_kwh: number }
   districts: CityDistrict[]
   /** per building: [load kW, pv kW, running 1/0, shed fraction] */
   buildings: [number, number, number, number][]

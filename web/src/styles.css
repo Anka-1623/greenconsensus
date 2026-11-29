@@ -184,6 +184,31 @@ tr.selrow td { background: #16202a }
 .pill.wait { color: var(--amber); border-color: #5b4416 }
 .pill.calc { color: var(--green); border-color: #22513f }
 .pill.meas { color: #fff; border-color: #5c6976 }
+.pill.ok { color: var(--green); border-color: #22513f }
+.pill.trade { color: var(--amber); border-color: #5b4416 }
+.pill.bad { color: var(--red); border-color: #6b2b2b }
+.pill.pend { color: var(--c-muted); border-color: var(--c-line) }
+.pill.src { color: var(--blue); border-color: #245069 }
+.pill.mdl { color: var(--violet); border-color: #4a3d7a }
+.pill.asm { color: var(--amber); border-color: #5b4416 }
+.verdict { border: 1px solid var(--c-line); border-left-width: 4px; border-radius: 12px; padding: 14px 16px; background: var(--c-panel); display: flex; flex-direction: column; gap: 6px }
+.verdict.supported { border-left-color: var(--green) }
+.verdict.partial, .verdict.pending { border-left-color: var(--amber) }
+.verdict.not_supported { border-left-color: var(--red) }
+.verdict small { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--c-muted) }
+.verdict p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--c-text) }
+.quote { font-size: 15px; line-height: 1.55; color: var(--c-text); margin: 0 }
+.claims { display: flex; flex-direction: column; gap: 10px }
+.claim { font-size: 12.5px; line-height: 1.55; color: #c9d3dc }
+.claim .meta { display: flex; gap: 6px; align-items: center; margin-bottom: 3px; flex-wrap: wrap }
+.claim .cid { font-family: "IBM Plex Mono", monospace; font-size: 11px; color: var(--c-muted) }
+.refchip { font-family: "IBM Plex Mono", monospace; font-size: 10.5px; color: var(--blue); border: 1px solid #245069; border-radius: 4px; padding: 0 5px }
+.refs { display: flex; flex-direction: column; gap: 12px }
+.ref { font-size: 12px; line-height: 1.5; color: #c9d3dc; border-top: 1px solid var(--c-line); padding-top: 10px }
+.ref:first-child { border-top: 0; padding-top: 0 }
+.ref b { color: var(--c-text); font-weight: 600 }
+.ref .chk { color: var(--c-muted) }
+.ref a { color: var(--blue); word-break: break-all; font-size: 11px }
 .tablewrap { overflow: auto; min-height: 0; flex: 1; scrollbar-width: thin; scrollbar-color: #2a3644 transparent }
 .scencard { text-align: left; background: var(--c-panel); border: 1px solid var(--c-line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px }
 .scencard:hover { border-color: #3a4a58 }
