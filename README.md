@@ -114,13 +114,14 @@ Araç günleri gerçekçi akar: hafta içi ~%88 ihtimalle işe gider, izin günl
 flowchart LR
   subgraph Browser["Tarayıcı · web/ · Vite + React 19 + TypeScript"]
     UI["Telefon (ev sahibi) + Operatör konsolu<br/>12 bölüm · Three.js 3D sahneler"]
-    Hooks["api.ts<br/>useEngine (SSE) · useHistory"]
+    Hooks["api.ts + session.ts<br/>useEngine (SSE) · cihaz kimliği (sid)"]
     UI --- Hooks
   end
 
-  subgraph Server["crates/gc-server · Rust + axum 0.8 · :8787"]
-    Api["axum yönlendirici<br/>/api/stream (SSE) · /api/* (GET, POST)"]
-    Tick["250 ms tick<br/>sim.advance(dt)"]
+  subgraph Server["crates/gc-server · Rust + axum 0.8"]
+    Api["axum yönlendirici<br/>/api/stream (SSE, gzip) · /api/* (GET, POST)"]
+    Reg["sessions.rs<br/>oturum kaydı · sınırlar · deney kapısı"]
+    Tick["250 ms tick<br/>yalnız izlenen oturumları ilerletir"]
     Snap["snapshot.rs<br/>JSON anlık görüntü"]
     Pdf["report.rs<br/>PDF (printpdf + DejaVu)"]
     Static["web/dist<br/>statik sunum"]
@@ -136,9 +137,10 @@ flowchart LR
     Src["sources.rs<br/>iddialar · katsayılar · kaynakça"]
   end
 
-  Hooks <-->|"SSE akışı ↓ komutlar ↑"| Api
-  Api -->|"komutlar"| Sim
-  Tick -->|"advance"| Sim
+  Hooks <-->|"SSE ↓ komutlar ↑ (?sid=)"| Api
+  Api -->|"sid"| Reg
+  Reg -->|"cihaz başına bir Sim"| Sim
+  Tick --> Reg
   Tick --> Snap
   Snap -->|"yayın"| Api
   Api --> Pdf
@@ -149,7 +151,7 @@ flowchart LR
   Led --> Cons
   Cons --> Rapl
   Sim --> Src
-  Static -.->|"üretimde tek port"| Hooks
+  Static -.->|"tek port"| Hooks
 ```
 
 İki katmanlı Rust ayrımının nedeni: **`gc-core` hiçbir G/Ç yapmaz** (dosya, ağ, saat okuması yok; RAPL okuyucusu hariç ve o da izin yoksa boş döner). Tüm simülasyon, tohumdan (seed = 7) deterministik üretilir ve `cargo test` ile ağ olmadan sınanabilir. `gc-server` yalnızca zamanı ilerletir, sonucu yayınlar ve komutları iletir.
@@ -161,22 +163,23 @@ sequenceDiagram
   autonumber
   participant UI as React (tarayıcı)
   participant API as gc-server (axum)
-  participant Sim as gc-core::Sim
+  participant Reg as Oturum kaydı
+  participant Sim as Sim (bu cihazın)
 
-  UI->>API: GET /api/stream (EventSource)
-  loop her 250 ms
+  UI->>API: GET /api/stream?sid=… (EventSource)
+  API->>Reg: sid'e ait oturumu bul, yoksa oluştur (≈50 ms)
+  Reg-->>API: oturum (kayıt doluysa 503)
+  loop her 250 ms, yalnız izlenen oturum için
     API->>Sim: advance(0,25 sn × hız)
-    Note right of Sim: 30 sn'lik alt adımlar:<br/>hava, cihazlar, tahsis, defter
-    API->>API: snapshot(sim) → JSON (~55 KB)
-    API-->>UI: SSE mesajı (broadcast kanalı)
+    API-->>UI: SSE karesi (~55 KB JSON, gzip ile ~15 KB)
   end
-  UI->>API: POST /api/home/E07/thermostat
+  UI->>API: POST /api/home/E07/thermostat?sid=…
   API->>Sim: set_thermostat(...)
   API-->>UI: ok
-  Note over UI: sonraki SSE karesi yeni durumu taşır
+  Note over UI,Sim: başka cihazların simülasyonu bu değişikliği hiç görmez
 ```
 
-Arayüz hiçbir yerde durumu kendisi hesaplamaz; tek doğruluk kaynağı Rust'tır. Bağlantı koparsa `EventSource` 1,5 sn sonra yeniden bağlanır ve arayüz "Rust motoruna bağlanılamadı" ekranına düşer.
+Arayüz hiçbir yerde durumu kendisi hesaplamaz; tek doğruluk kaynağı Rust'tır. Bağlantı koparsa `EventSource` 5 sn sonra yeniden bağlanır; arayüz "sunucu dolu" (503) ile "sunucuya ulaşılamıyor" durumunu `/api/session` yoklamasıyla ayırt eder. 20 sn'den uzun süre görünmeyen sekme akışı kapatır, sekme geri gelince açılır (bkz. [4.5](#45-oturum-modeli-cihaz-başına-simülasyon)).
 
 ### 4.3 Kod yapısı
 
@@ -195,44 +198,95 @@ greenconsensus/
 │   │   └── sources.rs            # iddialar, CO₂ katsayıları, K1–K10 (tek doğruluk kaynağı)
 │   └── gc-server/
 │       ├── assets/               # DejaVuSans (PDF'te Türkçe karakterler)
-│       └── src/                  # main.rs (axum, tick, SSE) · snapshot.rs · report.rs (PDF)
+│       └── src/                  # main.rs (uçlar, tick) · sessions.rs (cihaz başına oturumlar) · snapshot.rs · report.rs (PDF)
 ├── web/                          # Vite + React + TypeScript
 │   └── src/
 │       ├── phone/PhoneApp.tsx    # ev sahibi uygulaması (4 sekme)
 │       ├── console/              # Console.tsx, views.tsx, GridDiagram.tsx, ProjectView.tsx
 │       ├── three/                # models.ts, scenes.ts, cityModels.ts, cityScene.ts, View3D.tsx
 │       ├── ui/LineChart.tsx      # tek eksenli, hover ipuçlu grafik
-│       └── api.ts · types.ts · format.ts
+│       └── api.ts · session.ts (cihaz kimliği) · types.ts · format.ts
 ├── docs/
 │   ├── img/                      # README görselleri (ekran görüntüleri + SVG grafikler)
 │   └── figures/make_figures.py   # SVG grafikleri üretir (Rust formüllerinin birebir portu)
 ├── mockups/                      # ilk tasarım maketleri (ana kod değil)
+├── Dockerfile                    # tek kapsayıcı: motor + derlenmiş arayüz, tek port
 └── scripts/dev.sh                # motoru derler, iki sunucuyu açar
 ```
 
 ### 4.4 API
 
+Bütün `/api/*` uçları cihazın oturum kimliğini ister: `?sid=<16–64 karakter [A-Za-z0-9_-]>` (veya `x-gc-session` başlığı). Kimlik yoksa/geçersizse `400`, sunucu doluysa `503` döner. Yanıtlardaki durum, o kimliğe ait simülasyondur.
+
 | Uç | Yöntem | Ne yapar |
 |---|---|---|
+| `/healthz` | GET | sağlık yoklaması (kimlik gerekmez): oturum sayısı, izlenen oturum, sınır, deney durumu |
+| `/api/session` | GET | oturum aç/yokla; arayüz "dolu" (503) ile "kapalı" arasındaki farkı buradan anlar |
 | `/api/stream` | GET (SSE) | 250 ms'de bir tüm anlık görüntü |
 | `/api/state` · `/api/history` · `/api/city` | GET | tek kare · 5 dk'lık örnekler ve senaryolar · 42 binalık yerleşim |
-| `/api/control` | POST | duraklat, hız, senaryo |
+| `/api/control` | POST | duraklat, hız (≤ `GC_MAX_SPEED`), senaryo, `reset` (yalnız çağıran oturumu sıfırlar) |
 | `/api/city/control` | POST | santral, GES-2/RES-2, ulusal şebeke kesintisi, OSB talep yönetimi, AVM akıllı şarj, bina durdurma |
 | `/api/home/{id}/device/{dev}` | POST | cihaz aç/kapa/planla (`deadline` = "en geç bitiş") |
 | `/api/home/{id}/ev` | POST | şarj modu ve `action` = `stay` · `go` · `return` · `times` |
 | `/api/home/{id}/thermostat` · `/battery` · `/share` | POST | gündüz/gece hedefi · yedek %10–90 · komşu paylaşımı |
 | `/api/home/{id}/history` | GET | evin 24 saatlik örnekleri ve o eve ait olaylar |
 | `/api/consensus/risk` · `/config` | GET · POST | komite riski eğrisi · N, saldırgan oranı, hedef risk |
-| `/api/consensus/experiment` | GET · POST | deney durumu/sonucu · başlat (`blocks`: 2–200) |
+| `/api/consensus/experiment` | GET · POST | oturuma özel deney durumu/sonucu · başlat (`blocks`: 2–`GC_MAX_EXPERIMENT_BLOCKS`). Sunucuda aynı anda tek deney çalışır, ikincisi `409` alır |
 | `/api/project` | GET | soru, cevap, problem, çözüm, vaat–kanıt, sınırlar, kaynakça (canlı) |
 | `/api/ledger` · `/api/ledger/verify` | GET | son 200 blok · zincir doğrulaması |
 | `/api/report/{gunluk\|konsensus\|ev-E07\|ozet}.pdf` | GET | anlık PDF rapor |
+
+### 4.5 Oturum modeli: cihaz başına simülasyon
+
+Önceki sürümde sunucuda **tek bir paylaşılan simülasyon** vardı: bir ziyaretçinin duraklatması, hız değişikliği veya santral kapatması herkesi etkiliyordu. Artık her cihaz **kendi bağımsız simülasyonunu** çalıştırır; başka bir ziyaretçinin yaptığı hiçbir değişiklik sizinkini, sizinki de onunkini etkilemez.
+
+```mermaid
+flowchart TB
+  subgraph Devices["Cihazlar (her biri kendi sid'ini localStorage'da tutar)"]
+    P1["Telefon · sid a1…"]
+    L1["Laptop · sid b2…"]
+    L2["Başka bir ziyaretçi · sid c3…"]
+  end
+  subgraph Server["gc-server · Registry"]
+    S1["Oturum a1…<br/>Sim + deney durumu + yayın kanalı"]
+    S2["Oturum b2…<br/>Sim + deney durumu + yayın kanalı"]
+    S3["Oturum c3…<br/>Sim + deney durumu + yayın kanalı"]
+    T["tek ticker · 250 ms<br/>yalnız izlenen oturumları ilerletir"]
+    G["deney kapısı<br/>aynı anda tek deney"]
+  end
+  P1 --> S1
+  L1 --> S2
+  L2 --> S3
+  T -.-> S1
+  T -.-> S2
+  T -.-> S3
+  S1 -.-> G
+  S2 -.-> G
+  S3 -.-> G
+```
+
+- **Kimlik.** Tarayıcı rastgele bir kimliği (`crypto.getRandomValues`, 128 bit) `localStorage`'a yazar ve her istekte `?sid=` olarak gönderir (düz bağlantılar ve `EventSource` başlık gönderemediği için sorgu parametresi). Aynı tarayıcı profili = aynı oturum (sekmeler paylaşır, yenileme kaldığı yerden devam eder); başka cihaz, başka tarayıcı veya gizli pencere = yeni oturum.
+- **Oluşturma.** İlk istekte oturum kurulur: 00:00 → 13:40 önceden simüle edilir (≈50 ms, ≈1 MB), arayüz açılır açılmaz gün içi grafikler dolu gelir.
+- **Yalnız izlenen oturum ilerler.** Açık bir SSE akışı olmayan oturumun zamanı **durur** ve sıfır CPU harcar. Sekmeyi kapatıp dönen kullanıcı kaldığı yerden devam eder; 20 sn'den uzun süre arka planda kalan sekme akışı kendiliğinden keser.
+- **Sınırlar.** En çok `GC_MAX_SESSIONS` (60) eşzamanlı oturum; izlenmeyen oturum `GC_SESSION_TTL_MIN` (30 dk) sonra silinir. Sunucu doluysa yeni ziyaretçi `503` ve "Demo şu an dolu" ekranını görür; **izlenen bir oturum asla çıkarılmaz**, yalnızca 60 sn'den uzun süredir boşta olan izlenmeyen oturum yeni gelene yerini bırakabilir.
+- **Deney.** Sonuç oturuma özeldir (başkasının ölçümü sizin cevabınıza sızmaz). Deney CPU süresi ölçtüğü için sunucuda **aynı anda tek deney** çalışır; ikincisi `409` ve açıklayıcı mesaj alır. Hızlar ve boyutlar sınırlıdır (`GC_MAX_SPEED` 600×, `GC_MAX_VALIDATORS` 200, `GC_MAX_EXPERIMENT_BLOCKS` 50).
+- **Hata yalıtımı.** Bir oturumdaki çökme yakalanır ve yalnız o oturumu kaldırır; tick döngüsü ve diğer oturumlar etkilenmez.
+
+**Maliyet (ölçüldü, geliştirme makinesi AMD Ryzen 5 5500U, yük istemcisi aynı makinede; N cihaz = N ayrı oturum, her biri 4 Hz SSE, hız 60×):**
+
+| Eşzamanlı cihaz | Sunucu CPU (1 çekirdeğin %'si), gzip'siz | gzip (en hızlı) | Bellek (gzip'siz) | Giden trafik (gzip'siz ölçüldü, gzip hesaplandı*) |
+|---:|---:|---:|---:|---|
+| 10 | 4,5 | — | 20 MB | ≈ 2,2 MB/sn gzip'siz |
+| 40 | 17,2 | 22,3 | 49 MB | 8,8 MB/sn gzip'siz → **2,3 MB/sn** gzip ile |
+| 90 | 39,6 | 48,6 | 96 MB | 19,8 MB/sn gzip'siz → ≈ 5,3 MB/sn gzip ile |
+
+Tek oturumun kurulumu ≈ 50 ms, bellek ≈ 1 MB, bir tick'in hesabı 0,04–0,11 ms; CPU'nun asıl payı JSON anlık görüntüsünü üretmek ve sıkıştırmaktır. Darboğaz CPU değil **bant genişliğidir**: kare ≈ 55 KB, gzip ile ≈ 15 KB (3,8×, "en hızlı" seviye; "varsayılan" seviye 5,4× verir ama CPU'yu 22 → 38 %'e çıkarır, bu yüzden seçilmedi). Cihaz başına gidiş ≈ 60 KB/sn ≈ saatte 0,2 GB. \* gzip'li toplam trafik doğrudan sayılmadı: tel üzerinde ölçülen kare başına 14,7 KB × 4 Hz × N olarak hesaplandı. Sayılar tek makinede tek ölçümdür; barındırıcıda yeniden ölçülmelidir.
 
 ---
 
 ## 5. Simülasyon motoru
 
-Zaman adımı **30 sn**'dir; sunucu her 250 ms'de `hız × 0,25 sn` ilerletir (1×, 60×, 600×). Başlangıçta 27 Kasım 00:00 → 13:40 arası önceden simüle edilir, böylece arayüz açılır açılmaz gün içi grafikler dolu gelir.
+Zaman adımı **30 sn**'dir; sunucu her 250 ms'de `hız × 0,25 sn` ilerletir (1×, 60×, 600×). Her oturum kurulurken 27 Kasım 00:00 → 13:40 arası önceden simüle edilir, böylece arayüz açılır açılmaz gün içi grafikler dolu gelir.
 
 ### 5.1 Mikro şebekede enerji tahsis sırası
 
@@ -419,7 +473,7 @@ Simüle şehir hâlâ **Ankara hava/yük tabanlıdır**; bu yüzden AB katsayıl
 | 2 | **Simülasyon motoru** | Rust, iki crate (`gc-core` saf hesap, `gc-server` ağ) | Konsensüs deneyi *gerçek CPU işi* ölçer; ölçülen iş, yorumlayıcı değil kriptografidir. Tohumlu, deterministik, ağsız test edilebilir | Python'a göre daha yavaş prototipleme |
 | 3 | **Arayüz framework'ü** | Vite + React 19 + TypeScript | İstemci tarafı canlı panel; sunucu tarafı render/yönlendirme gerekmez. Rust `web/dist`'i doğrudan sunar → **tek port** | Next.js dışarıda (SSR gereksiz). Düz HTML/JS dışarıda (ölçek) |
 | 4 | **3D** | Three.js (vanilla), React bileşeni içinde | Sahneler kare kare imperatif güncellenir (güneş yönü, akış noktaları, gölge önbelleği, ~30 fps sınırı, yavaş GPU'da GTAO kapanır) | react-three-fiber kullanılmadı; sahne kodu React dışında yaşar |
-| 5 | **Canlı veri** | SSE, her 250 ms'de tam anlık görüntü | Akış tek yönlü; komutlar sıradan POST. `EventSource` otomatik yeniden bağlanır, proxy/dağıtım basittir | ~55 KB × 4/sn ≈ 220 KB/sn istemci başına; fark (delta) gönderimi yok |
+| 5 | **Canlı veri** | SSE, her 250 ms'de tam anlık görüntü | Akış tek yönlü; komutlar sıradan POST. `EventSource` otomatik yeniden bağlanır, proxy/dağıtım basittir | ~55 KB × 4/sn ≈ 220 KB/sn istemci başına; fark (delta) gönderimi yok. Bant genişliği 19. kararla azaltıldı |
 | 6 | **Arayüz yerleşimi** | Bölünmüş ekran: telefon + macOS penceresinde konsol, 1800×980 sahne pencereye sığacak şekilde ölçeklenir | İki kullanıcı rolünü (ev sahibi / operatör) *aynı canlı simülasyonda* yan yana gösterir | Mobil tarayıcıda gerçek responsive düzen yok |
 | 7 | **Kayıt** | Tek düğümde SHA-256 hash zinciri | Amaç denetlenebilirlik; gerçek varlık/transfer yok, akıllı sözleşme gerekmez | Kamusal zincir, token, dağıtık düğüm yok |
 | 8 | **Güvenlik ağırlığı** | Yalnızca stake; enerji yalnızca görev planlaması | Enerji–güvenlik takası tasarım gereği yok | Lider seçimindeki enerji etkisi küçüktür (bkz. [Bölüm 10](#10-sınırlar-ve-bilinen-boşluklar)) |
@@ -427,10 +481,13 @@ Simüle şehir hâlâ **Ankara hava/yük tabanlıdır**; bu yüzden AB katsayıl
 | 10 | **Komite seçimi** | Blok hash'inden (ChaCha8) deterministik | Basit, herkesçe yeniden üretilebilir | VRF değil: seçimden sonra düğüm ele geçirebilen uyarlanabilir saldırgan modellenmedi (Algorand bunu gizli VRF ile ele alır [K6]) |
 | 11 | **Enerji ölçümü** | Parametre değil, RAPL ile *ölçüm* | Döngüsel kanıtı (varsayılan enerji → bulunan enerji) engeller | İzin yoksa enerji boş kalır; bu yüzden cevap "kısmen" |
 | 12 | **İddiaların kaynağı** | `sources.rs` tek kaynak, her satıra etiket + K numarası | UI/PDF/test aynı veriyi okur; sapma imkânsız | Metinler Rust sabitinde, çeviri/düzenleme koddan geçer |
-| 13 | **Durum saklama** | Bellekte, veritabanı yok | Prototip; tohumdan yeniden üretilebilir | Yeniden başlatma durumu sıfırlar, çok kullanıcılı kalıcılık yok |
+| 13 | **Durum saklama** | Bellekte, cihaz başına oturum; veritabanı yok | Prototip; tohumdan yeniden üretilebilir, kurulum ≈ 50 ms | Sunucu yeniden başlarsa bütün oturumlar sıfırlanır; tek süreç (yatay ölçekleme yok) |
 | 14 | **PDF** | `printpdf` + gömülü DejaVu, font alt kümeleme | Türkçe karakterler ve ek sistem bağımlılığı olmadan | Sayfa düzeni elle kodlanır |
 | 15 | **CO₂ bölgesi** | AB (EU-27), kaynaklı katsayılar; "önlenen" aralık | Kaynaksız katsayı yerine doğrulanabilir değer | Şehir Ankara tabanlı olduğundan bölge uyarlamasıdır |
 | 16 | **Mevzuat konumu** | Operatör karar destek platformu | Evden eve doğrudan satış iddiası yok | Hukuki kaynaklar (EUR-Lex) bu ortamdan açılamadı, madde numarası yazılmadı |
+| 17 | **Oturum modeli** | Sunucuda, cihaz başına bağımsız `Sim`; kimlik = tarayıcının `localStorage`'ında rastgele `sid` | İstenen izolasyonu (bir ziyaretçi diğerini etkilemez) doğrudan sağlar. Motor ucuz olduğu için pahalı değil: kurulum ≈ 50 ms, ≈ 1 MB, tick 0,04–0,11 ms | Bellek, CPU ve bant genişliği ziyaretçiyle büyür, bu yüzden sınırlar var (4.5). `sid` bir kapasite belirtecidir, kimlik doğrulama değil. **Önceki sürüm:** tek paylaşılan simülasyon, bir ziyaretçi hepsini bozabilirdi |
+| 18 | **Dağıtım biçimi** | Tek Docker kapsayıcısı: motor + derlenmiş arayüz, tek port (`Dockerfile`) | Motor uzun ömürlü bir süreç (tick + SSE + bellek içi oturum); Vercel'in sunucusuz işlevlerine uymaz. Tek köken = CORS/çerez sorunu yok, `PORT`/`HOST` ortam değişkenleriyle her konteyner barındırıcısında çalışır | Sürekli çalışan bir barındırıcı gerekir. **Dışarıda:** motoru WASM'a derleyip tarayıcıda çalıştırmak (Vercel'e doğrudan çıkar, sınırsız ölçeklenir). Deneyin `Instant`/RAPL ölçümü, PDF üretimi ve ~20 uç yeniden yazılacağından ertelendi, ayrıca konsensüs ölçümü ziyaretçinin tarayıcısında anlamını yitirirdi |
+| 19 | **Bant genişliği** | SSE akışına gzip ("en hızlı" seviye) + 20 sn görünmeyen sekmede akışı kapat | Kare ≈ 55 KB → ≈ 15 KB (3,8×); 40 cihazda 8,8 → 2,3 MB/sn. Unutulan sekme sunucuya kare üretirmez | gzip CPU'yu 17 → 22 % (40 cihaz) artırır. Daha yüksek seviye 5,4× verir ama CPU 38 %. Kareyi küçültmek (ör. değişmeyen `ledger`/`events`/`spec` alanlarını atmak) ayrı bir iştir |
 
 ---
 
@@ -447,12 +504,18 @@ Arayüzdeki **Sınırlar** listesi (L1–L6) ile tutarlıdır; ek olarak kod oku
 - ✱ **Deneyde "güneş fazlasına göre lider" ölçülmüyor.** `run_experiment` lider seçimine güneş fazlası olarak sıfır vektörü verir; yani ölçülen azalma **komite boyutundan** (uyarlanabilir k) gelir. Sorudaki *enerji farkındalıklı* bileşen (lider = güneş fazlası en yüksek ev) yalnızca canlı zincirde çalışır ve enerjiye etkisi ayrıca ölçülmemiştir. Dolayısıyla "enerji farkındalıklı seçim enerjiyi azaltır" iddiası bugün **kanıtsızdır**; kanıtlanan, komite küçültmenin mesaj ve CPU süresini azalttığıdır.
 - ✱ **Kaynakların bir kısmı tam okunmadı.** K4, K5, K6, K7, K10'un tam metni okunmadı (künyeler doğrulandı); EUR-Lex ve ACM bu ortamdan açılmadı. `sources.rs` her kaynağın *doğrulama* notunu ayrıca taşır.
 
-**Canlıya alma öncesi bilinen noktalar** (henüz çözülmedi):
+**Canlı demo için bilinen noktalar:**
 
-- Sunucu `127.0.0.1`'e sabit bağlanır (`main.rs`); bir barındırma ortamı için `0.0.0.0` / `HOST` ayarı gerekir.
-- `CorsLayer::permissive()` açıktır ve durum değiştiren `POST` uçlarında kimlik doğrulama yoktur. **Tek bir paylaşılan simülasyon** vardır: herkesin duraklatması, hız değişikliği, santral kapatması ve `POST /api/control` ile `{"reset": true}` göndererek tüm simülasyonu sıfırlaması herkesi etkiler.
-- Motor uzun ömürlü bir süreçtir (tick döngüsü + SSE), sunucusuz (serverless) fonksiyonlara doğrudan uymaz.
-- Her SSE istemcisi saniyede 4 × ~55 KB alır; çok sayıda eşzamanlı izleyicide bant genişliği hesaba katılmalıdır.
+*Çözüldü (bu sürümde):* sunucu artık `HOST` ile `0.0.0.0`'a bağlanabilir; CORS varsayılan olarak **kapalı** (yalnızca `GC_CORS_ORIGIN` ile açılır); paylaşılan simülasyon yok, `reset` dahil her komut yalnız çağıranın oturumunu etkiler (bkz. [4.5](#45-oturum-modeli-cihaz-başına-simülasyon)).
+
+*Hâlâ açık:*
+
+- **Kimlik doğrulama yok.** `sid` bir kapasite belirtecidir: bilen, o oturumu yönetir (yalnızca bir simülasyon, gerçek bir varlık değil). PDF bağlantıları `sid` taşır; paylaşılırsa o oturum paylaşılmış olur.
+- **Oturum seli.** Rastgele `sid`'lerle oturum kotası doldurulabilir; IP başına sınır yok (ters vekil arkasında istemci IP'si güvenilir değil). Kota dolunca yeni ziyaretçiler `503` görür; izlenen oturumlar etkilenmez, boşta oturumlar 60 sn sonra yer açar.
+- **Deney paylaşımlı CPU'da ölçülür.** Sunucuda aynı anda tek deney çalışır, ama diğer oturumların tick'leri CPU'yu paylaşır. PBFT ve Green kümeleri dönüşümlü koşulduğu için gürültü iki yönteme de eşit dağılır ve *göreli* azalma anlamlıdır; *mutlak* ms değerleri barındırıcıya bağlıdır. Bulutta RAPL okunamaz: bu ortamda enerji **ölçülemedi** kalır ve cevap "kısmen" olur. Enerji kanıtı yalnızca RAPL izni verilmiş yerel makinede üretilebilir.
+- **Bellek içi, tek süreç.** Sunucu yeniden başlarsa tüm oturumlar sıfırlanır (kimlik tarayıcıda durduğu için ziyaretçi yeni bir oturumla devam eder). Birden çok örnek çalıştırılırsa oturum yapışkanlığı gerekir.
+- **Sunucusuz uygun değil** (uzun ömürlü SSE + bellek içi oturum). Seçenek: kapsayıcı barındırıcısı (bkz. [Bölüm 11](#11-çalıştırma)).
+- Giden trafik ≈ 60 KB/sn/cihaz: kota veya çıkış ücreti olan barındırıcıda hesaba katılmalıdır.
 
 ---
 
@@ -477,13 +540,31 @@ WEB_DIST=web/dist PORT=8787 ./target/release/gc-server
 # → http://127.0.0.1:8787
 ```
 
+**Kapsayıcı** (canlı demo için önerilen yol): motor ve derlenmiş arayüz tek imajda, tek portta.
+
+```bash
+docker build -t greenconsensus .
+docker run --rm -p 8080:8080 greenconsensus      # → http://localhost:8080
+```
+
+İmaj çok aşamalıdır (Node → Rust → `debian:bookworm-slim`), root olmayan kullanıcıyla çalışır ve barındırıcının verdiği `PORT`'u dinler. Barındırıcının sağlık yoklaması için `GET /healthz` kullanılır. Tek örnek çalıştırın: oturumlar bellektedir (bkz. [4.5](#45-oturum-modeli-cihaz-başına-simülasyon)).
+
 | Ortam değişkeni | Varsayılan | Anlamı |
 |---|---|---|
-| `PORT` | `8787` | sunucu portu |
+| `PORT` | `8787` (imajda `8080`) | sunucu portu |
+| `HOST` | `127.0.0.1` (imajda `0.0.0.0`) | dinlenen adres |
 | `WEB_DIST` | `web/dist` | derlenmiş arayüz klasörü |
+| `GC_MAX_SESSIONS` | `60` | eşzamanlı oturum sınırı; dolunca `503` |
+| `GC_SESSION_TTL_MIN` | `30` | izlenmeyen oturumun silinme süresi (dk) |
+| `GC_MAX_SPEED` | `600` | en yüksek simülasyon hızı (×) |
+| `GC_MAX_VALIDATORS` | `200` | konsensüs ayarında en çok doğrulayıcı |
+| `GC_MAX_EXPERIMENT_BLOCKS` | `50` | tek deneyde en çok blok |
+| `GC_CORS_ORIGIN` | (kapalı) | arayüz başka bir kökenden sunulacaksa o kökenin adresi |
 | `GC_ENGINE` (Vite) | `http://127.0.0.1:8787` | geliştirmede proxy hedefi |
 
-İlk açılışta motor 00:00 → 13:40 arasını önceden simüle eder (birkaç saniye). Konsensüs deneyi için konsolda *Konsensüs → Deneyi çalıştır* (veya `POST /api/consensus/experiment` `{"blocks": 20}`).
+> `Dockerfile`, bu depoda adım adım doğrulandı (temiz bir kopyada `npm ci && npm run build`, `cargo build --release --locked` ve çıkan ikilinin `HOST=0.0.0.0` ile arayüzü, PDF'i ve gzip'li statik dosyaları sunması), ancak imaj geliştirme makinesinde Docker olmadığı için **doğrudan `docker build` ile derlenmedi**. İlk gerçek derleme barındırıcıda olacak.
+
+Oturum açılışında motor 00:00 → 13:40 arasını önceden simüle eder (≈50 ms). Konsensüs deneyi için konsolda *Konsensüs → Deneyi çalıştır* (veya `POST /api/consensus/experiment?sid=… ` ile `{"blocks": 20}`).
 
 README görsellerini yeniden üretmek için:
 
@@ -496,7 +577,7 @@ python3 docs/figures/make_figures.py    # SVG grafikler (yalnızca standart küt
 ## 12. Test ve doğrulama
 
 ```bash
-cargo test -p gc-core      # 4 test
+cargo test --workspace      # gc-core: 4 test · gc-server: 6 test
 ```
 
 | Test | Neyi güvence altına alır |
@@ -505,16 +586,24 @@ cargo test -p gc-core      # 4 test
 | `gas_factor_is_consistent_with_fuel_carbon_and_efficiency` | 56 100 kg/TJ ÷ %55 verim, IPCC medyanı 370 ile %2 içinde |
 | `decimal_comma_only_between_digits` | Türkçe ondalık virgül yalnızca iki rakam arasındaki noktaya uygulanır |
 | `every_cited_reference_exists` | her kaynak bir `https://` adresine sahiptir ve K1/K10 mevcuttur |
+| `changes_in_one_session_do_not_reach_another` | **izolasyon:** A duraklatır, 600× yapar, senaryo/termostat/paylaşım/ulusal şebeke değiştirir; B'nin simülasyonu bunların hiçbirini görmez. A'nın `reset`'i B'ye dokunmaz |
+| `requests_need_a_valid_session_id` | kimliksiz veya geçersiz kimlik `400`; `/healthz` kimliksiz çalışır |
+| `full_server_says_503_and_never_evicts_a_watched_session` | sınır dolunca `503`; izlenen oturum asla çıkarılmaz, izlenmeyen yer açar |
+| `only_watched_sessions_advance_and_get_frames` | yalnız izlenen oturum ilerler ve kare alır, izlenmeyen donar |
+| `sweep_drops_only_idle_unwatched_sessions` | boşta ve izlenmeyen oturum silinir, izlenen kalır |
+| `limits_cap_speed_validators_and_a_single_experiment_at_a_time` | hız ve doğrulayıcı sınırı; deney kapısı ikinci deneyi `409` ile reddeder, bırakılınca serbest kalır |
 
 `docs/figures/make_figures.py`, Rust formüllerinin Python portunu çalıştırırken uygulamanın gösterdiği değerlere karşı kendini sınar (k = 61, 15 939 → 5 979, 25/30/33 saldırgan için 5,1e−3 / 0,16 / 0,44); biri sapsa betik hata verir.
 
-> Arayüz geliştirme sırasında Playwright betikleriyle sınandı (telefon kontrolleri, uçtan uca konsol akışı); ancak bu betikler **depoda tutulmuyor, otomatik arayüz test paketi henüz yok**. Konsensüs deneyi Rust'ta birim testle kapsanmamıştır; doğrulama deneyin kendi çıktısıyla (vaat–kanıt tablosu) yapılır.
+> Arayüz geliştirme sırasında Playwright betikleriyle sınandı. Oturum yalıtımı gerçek tarayıcıda da doğrulandı (iki ayrı bağlam = iki cihaz: biri duraklatır/600× yapar/senaryo değiştirir, diğeri etkilenmez; yenileme aynı oturumda devam eder; sunucu dolunca "Demo şu an dolu" ekranı; 11 kontrol geçti). Bu betikler **depoda tutulmuyor, otomatik arayüz test paketi henüz yok**. Konsensüs deneyi Rust'ta birim testle kapsanmamıştır; doğrulama deneyin kendi çıktısıyla (vaat–kanıt tablosu) yapılır.
 
 ---
 
 ## 13. Yol haritası
 
-- [ ] **Canlıya alma** — barındırma yeri kararı açık (motor uzun ömürlü Rust süreci; bkz. [Bölüm 10](#10-sınırlar-ve-bilinen-boşluklar)). Önce `HOST`/`PORT`, kimlik doğrulama ve oturum başına simülasyon kararı.
+- [x] **Cihaz başına simülasyon**, `HOST`/`PORT`/CORS ayarları, `Dockerfile`, `/healthz` (bkz. [4.5](#45-oturum-modeli-cihaz-başına-simülasyon)).
+- [ ] **Canlıya alma** — barındırıcı seçimi ve ilk dağıtım; barındırıcıda yük ve bant genişliğinin yeniden ölçülmesi.
+- [ ] **Anlık görüntüyü küçült** — değişmeyen `ledger`/`events`/`spec` alanlarını her karede göndermemek (ek ≈ %20–30 tasarruf).
 - [ ] **RAPL ölçümü** — okuma izni verilip deney yeniden çalıştırılınca V4 satırı ve genel cevap kanıta göre güncellenir.
 - [ ] **Lider seçiminin enerji etkisini ölç** — deneye gerçek güneş fazlası vektörü verip "enerji farkındalıklı" bileşenin tek başına etkisini ayrı raporla; sınırlara ekle.
 - [ ] **"Gece tarifesi" araçları** 00:00'da aynı anda şarja başlıyor (~130 kW tepe); şarjları zamana yay.
