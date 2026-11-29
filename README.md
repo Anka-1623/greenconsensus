@@ -7,7 +7,7 @@
 ![Three.js](https://img.shields.io/badge/3D-Three.js-111?logo=threedotjs&logoColor=white)
 ![Durum](https://img.shields.io/badge/durum-prototip%20%C2%B7%20sim%C3%BClasyon-orange)
 
-**Canlı demo:** [greenconsensus-production.up.railway.app](https://greenconsensus-production.up.railway.app) (her cihaz kendi bağımsız simülasyonunu çalıştırır; bkz. [4.5](#45-oturum-modeli-cihaz-başına-simülasyon)). Ücretsiz barındırıcıda çalıştığı için kullanım kredisi sınırlıdır ve boştayken uyuyabilir, ilk açılış birkaç saniye sürebilir (bkz. [Bölüm 11](#11-çalıştırma)).
+**Canlı demo:** [greenconsensus.vercel.app](https://greenconsensus.vercel.app) (Vercel, **motor ziyaretçinin tarayıcısında çalışır**, sunucu ve kullanım kredisi yok; bkz. [4.6](#46-tarayıcıda-çalışan-motor-webassembly)). Rust sunucusunu kullanan sürüm de yedek olarak açık: [greenconsensus-production.up.railway.app](https://greenconsensus-production.up.railway.app) (ücretsiz plan, aylık kredisi sınırlı, boştayken uyur; bkz. [Bölüm 11](#11-çalıştırma)). İkisinde de her cihaz kendi bağımsız simülasyonunu çalıştırır.
 
 ![GreenConsensus bölünmüş ekran: solda ev sahibi telefonu, sağda şebeke operatör konsolu](docs/img/01-bolunmus-ekran.jpg)
 
@@ -124,8 +124,8 @@ flowchart LR
     Api["axum yönlendirici<br/>/api/stream (SSE, gzip) · /api/* (GET, POST)"]
     Reg["sessions.rs<br/>oturum kaydı · sınırlar · deney kapısı"]
     Tick["250 ms tick<br/>yalnız izlenen oturumları ilerletir"]
-    Snap["snapshot.rs<br/>JSON anlık görüntü"]
-    Pdf["report.rs<br/>PDF (printpdf + DejaVu)"]
+    Snap["gc-api · snapshot.rs<br/>JSON anlık görüntü"]
+    Pdf["gc-api · report.rs<br/>PDF (printpdf + DejaVu)"]
     Static["web/dist<br/>statik sunum"]
   end
 
@@ -187,7 +187,7 @@ Arayüz hiçbir yerde durumu kendisi hesaplamaz; tek doğruluk kaynağı Rust't�
 
 ```text
 greenconsensus/
-├── Cargo.toml                    # workspace (gc-core, gc-server)
+├── Cargo.toml                    # workspace (gc-core, gc-api, gc-wasm, gc-server) + printpdf yaması
 ├── crates/
 │   ├── gc-core/src/              # simülasyon motoru, G/Ç yok
 │   │   ├── sim.rs                # mikro şebeke: tahsis sırası, cihazlar, araç günleri, bloklar
@@ -198,22 +198,28 @@ greenconsensus/
 │   │   ├── ledger.rs             # hash zinciri ve doğrulama
 │   │   ├── rapl.rs               # Linux powercap (RAPL) okuyucu
 │   │   └── sources.rs            # iddialar, CO₂ katsayıları, K1–K10 (tek doğruluk kaynağı)
-│   └── gc-server/
-│       ├── assets/               # DejaVuSans (PDF'te Türkçe karakterler)
-│       └── src/                  # main.rs (uçlar, tick) · sessions.rs (cihaz başına oturumlar) · snapshot.rs · report.rs (PDF)
+│   ├── gc-api/                   # sunucunun ve tarayıcı motorunun ORTAK API katmanı
+│   │   ├── assets/               # DejaVuSans (PDF'te Türkçe karakterler)
+│   │   └── src/                  # ops.rs (Sim üzerindeki işlemler) · engine.rs (ağsız /api yönlendirici) · snapshot.rs · report.rs (PDF)
+│   ├── gc-wasm/                  # aynı motorun WebAssembly sarmalayıcısı (wasm-bindgen)
+│   └── gc-server/src/            # main.rs (axum uçları, tick) · sessions.rs (cihaz başına oturumlar)
+├── vendor/printpdf/              # yamalı printpdf 0.7.0 (tarayıcı için derlenmiyordu; PATCH.md)
 ├── web/                          # Vite + React + TypeScript
 │   └── src/
 │       ├── phone/PhoneApp.tsx    # ev sahibi uygulaması (4 sekme)
 │       ├── console/              # Console.tsx, views.tsx, GridDiagram.tsx, ProjectView.tsx
 │       ├── three/                # models.ts, scenes.ts, cityModels.ts, cityScene.ts, View3D.tsx
 │       ├── ui/LineChart.tsx      # tek eksenli, hover ipuçlu grafik
-│       └── api.ts · session.ts (cihaz kimliği) · types.ts · format.ts
+│       ├── engine/               # local.ts (WebAssembly motoru) · experiment.worker.ts · local.stub.ts
+│       ├── wasm/                 # üretilmiş WebAssembly paketi (commit'li; scripts/build-wasm.sh)
+│       └── api.ts · session.ts (cihaz kimliği, istek yönlendirme) · types.ts · format.ts
+│   └── vercel.json               # Vercel: VITE_ENGINE=wasm ile derle, hash'li dosyalar değişmez önbellek
 ├── docs/
 │   ├── img/                      # README görselleri (ekran görüntüleri + SVG grafikler)
 │   └── figures/make_figures.py   # SVG grafikleri üretir (Rust formüllerinin birebir portu)
 ├── mockups/                      # ilk tasarım maketleri (ana kod değil)
 ├── Dockerfile                    # tek kapsayıcı: motor + derlenmiş arayüz, tek port
-└── scripts/dev.sh                # motoru derler, iki sunucuyu açar
+└── scripts/                      # dev.sh (motor + arayüz) · build-wasm.sh (WebAssembly paketini üretir)
 ```
 
 ### 4.4 API
@@ -283,6 +289,40 @@ flowchart TB
 | 90 | 39,6 | 48,6 | 96 MB | 19,8 MB/sn gzip'siz → ≈ 5,3 MB/sn gzip ile |
 
 Tek oturumun kurulumu ≈ 50 ms, bellek ≈ 1 MB, bir tick'in hesabı 0,04–0,11 ms; CPU'nun asıl payı JSON anlık görüntüsünü üretmek ve sıkıştırmaktır. Darboğaz CPU değil **bant genişliğidir**: kare ≈ 55 KB, gzip ile ≈ 15 KB (3,8×, "en hızlı" seviye; "varsayılan" seviye 5,4× verir ama CPU'yu 22 → 38 %'e çıkarır, bu yüzden seçilmedi). Cihaz başına gidiş ≈ 60 KB/sn ≈ saatte 0,2 GB. \* gzip'li toplam trafik doğrudan sayılmadı: tel üzerinde ölçülen kare başına 14,7 KB × 4 Hz × N olarak hesaplandı. Sayılar tek makinede tek ölçümdür; barındırıcıda yeniden ölçülmelidir.
+
+### 4.6 Tarayıcıda çalışan motor (WebAssembly)
+
+Aynı Rust motoru, sunucu olmadan, **ziyaretçinin tarayıcısında** da çalışır: `gc-core` ve `gc-api` WebAssembly'ye derlenir (`gc-wasm`, wasm-bindgen) ve arayüz, `/api/...` isteklerini ağa değil sayfanın kendi motoruna yönlendirir. Böylece Vercel gibi **yalnızca statik dosya sunan** bir barındırıcı yeter: sunucu, kullanım kredisi ve ziyaretçi sınırı yok, her sayfa zaten kendi bağımsız simülasyonunu çalıştırır.
+
+```mermaid
+flowchart LR
+  subgraph Page["Tarayıcı sayfası (her cihaz/sayfa ayrı)"]
+    UI["React arayüzü<br/>apiFetch('/api/...')"]
+    Eng["WasmEngine (Rust → WebAssembly)<br/>gc-api::Engine = ağsız /api yönlendirici"]
+    Wk["Web Worker<br/>CPU'yu yoran deney (runExperiment)"]
+    UI -->|"istek"| Eng
+    Eng -->|"anlık görüntü JSON, 250 ms"| UI
+    Eng -.->|"deney parametreleri"| Wk
+    Wk -.->|"ilerleme, sonuç"| Eng
+  end
+  CDN["Vercel (statik dosyalar)<br/>HTML · JS · gc_wasm_bg.wasm (≈ 2 MB gzip)"] -->|"bir kez indirilir"| Page
+```
+
+| | **Sunucu kipi** (Railway, yerel `dev.sh`) | **Tarayıcı kipi** (Vercel) |
+|---|---|---|
+| Motor nerede | Rust süreci, oturum başına bir `Sim` | ziyaretçinin sayfasında, WebAssembly |
+| Derleme | `npm run build` (varsayılan) | `VITE_ENGINE=wasm npm run build` |
+| Barındırıcı gereksinimi | sürekli çalışan süreç, bellek, çıkış trafiği | yalnızca statik dosya |
+| Yalıtım | sunucu `sid` ile | zaten her sayfa kendi motoru |
+| Yenileyince | oturum devam eder (sunucuda) | simülasyon baştan başlar |
+| Deney | sunucu CPU'sunda, bir seferde tek | **ziyaretçinin cihazında**, Web Worker'da |
+| PDF | sunucuda üretilir | sayfada üretilir (`printpdf` da WebAssembly'ye derlenir) |
+
+Tek bir uygulama iki taşımayı besler: sunucudaki ve tarayıcıdaki işlemler aynı `gc-api::ops` fonksiyonlarını çağırır, bu yüzden davranış aynıdır (`gc-api` testleri ve sunucu testleri aynı hata kodlarını ve sonuçları doğrular). Uzak kipte derlemede yerel motor modülü boş bir taslakla değiştirilir (`local.stub.ts`), yani Railway imajına WebAssembly girmez.
+
+**Ölçülen (geliştirme makinesi):** motor kurulumu ≈ 130 ms, tick + anlık görüntü ≈ 2 ms, PDF ≈ 40 ms (84–87 KB, sunucudakiyle aynı). Paket: `.wasm` 4,3 MB (gzip 2,0 MB, brotli ile daha küçük); ilk ziyarette iner, hash'li dosya adı ve değişmez önbellek başlığı sayesinde sonra tekrar inmez. **Deney WebAssembly'de yerelden yaklaşık 3–4 kat yavaş** (6 blok ≈ 12 sn, 20 blok ≈ 40 sn bu makinede; telefonda daha uzun), bu yüzden Web Worker'da çalışır ve arayüz donmaz; tarayıcı kipinde seçenekler 6/10/20 blok.
+
+**Bilimsel not:** tarayıcıdaki deney, ziyaretçinin cihazında ve tarayıcı zamanlayıcısıyla ölçülür; RAPL tarayıcıdan okunamaz. Sonuç "tarayıcıda (WebAssembly) ölçüldü" diye etiketlenir ve göreli azalma (dönüşümlü kümelerle eşleştirilmiş) cihazlar arasında karşılaştırılabilir, mutlak ms değerleri değildir. Asıl kanıt, yerel makinedeki yerel (native) ölçümdür (bkz. [Bölüm 6](#6-konsensüs-deneyi)).
 
 ---
 
@@ -488,8 +528,10 @@ Simüle şehir hâlâ **Ankara hava/yük tabanlıdır**; bu yüzden AB katsayıl
 | 15 | **CO₂ bölgesi** | AB (EU-27), kaynaklı katsayılar; "önlenen" aralık | Kaynaksız katsayı yerine doğrulanabilir değer | Şehir Ankara tabanlı olduğundan bölge uyarlamasıdır |
 | 16 | **Mevzuat konumu** | Operatör karar destek platformu | Evden eve doğrudan satış iddiası yok | Hukuki kaynaklar (EUR-Lex) bu ortamdan açılamadı, madde numarası yazılmadı |
 | 17 | **Oturum modeli** | Sunucuda, cihaz başına bağımsız `Sim`; kimlik = tarayıcının `localStorage`'ında rastgele `sid` | İstenen izolasyonu (bir ziyaretçi diğerini etkilemez) doğrudan sağlar. Motor ucuz olduğu için pahalı değil: kurulum ≈ 50 ms, ≈ 1 MB, tick 0,04–0,11 ms | Bellek, CPU ve bant genişliği ziyaretçiyle büyür, bu yüzden sınırlar var (4.5). `sid` bir kapasite belirtecidir, kimlik doğrulama değil. **Önceki sürüm:** tek paylaşılan simülasyon, bir ziyaretçi hepsini bozabilirdi |
-| 18 | **Dağıtım biçimi** | Tek Docker kapsayıcısı: motor + derlenmiş arayüz, tek port (`Dockerfile`) | Motor uzun ömürlü bir süreç (tick + SSE + bellek içi oturum); Vercel'in sunucusuz işlevlerine uymaz. Tek köken = CORS/çerez sorunu yok, `PORT`/`HOST` ortam değişkenleriyle her konteyner barındırıcısında çalışır | Sürekli çalışan bir barındırıcı gerekir. **Dışarıda:** motoru WASM'a derleyip tarayıcıda çalıştırmak (Vercel'e doğrudan çıkar, sınırsız ölçeklenir). Deneyin `Instant`/RAPL ölçümü, PDF üretimi ve ~20 uç yeniden yazılacağından ertelendi, ayrıca konsensüs ölçümü ziyaretçinin tarayıcısında anlamını yitirirdi |
+| 18 | **Dağıtım biçimi (sunucu)** | Tek Docker kapsayıcısı: motor + derlenmiş arayüz, tek port (`Dockerfile`) | Motor uzun ömürlü bir süreç (tick + SSE + bellek içi oturum); Vercel'in sunucusuz işlevlerine uymaz. Tek köken = CORS/çerez sorunu yok, `PORT`/`HOST` ile her konteyner barındırıcısında çalışır | Sürekli çalışan bir barındırıcı gerekir (ücretsiz katmanlar kredi/uyku sınırlı). Tarayıcı kipi bu sınırı kaldırır (karar 20) |
 | 19 | **Bant genişliği** | SSE akışına gzip ("en hızlı" seviye) + 20 sn görünmeyen sekmede akışı kapat | Kare ≈ 55 KB → ≈ 15 KB (3,8×); 40 cihazda 8,8 → 2,3 MB/sn. Unutulan sekme sunucuya kare üretirmez | gzip CPU'yu 17 → 22 % (40 cihaz) artırır. Daha yüksek seviye 5,4× verir ama CPU 38 %. Kareyi küçültmek (ör. değişmeyen `ledger`/`events`/`spec` alanlarını atmak) ayrı bir iştir |
+| 20 | **Motor nerede çalışır: tarayıcıda (WebAssembly)** | Aynı Rust motoru WebAssembly'ye derlenir; Vercel yalnızca statik dosya sunar. Sunucu kipi yedek olarak durur | Ücretsiz, sınırsız ziyaretçi, sunucu/kredi yok; her sayfa kendi simülasyonunu çalıştırır (yalıtım bedavaya gelir); Vercel'in PR önizleme adresleri "önizleyip onaylayacağım" akışına uyar. Spike: `gc-core` tek satırla derlendi | Deney ziyaretçinin cihazında ve 3–4× yavaş, RAPL yok (bilimsel not 4.6'da). Yenileyince simülasyon baştan başlar. PDF için `printpdf` yamalanıp kopyalandı (`vendor/`). Üretilen `.wasm` (4,3 MB) depoda commit'li. **Dışarıda:** Rust araç zincirini Vercel'de kurmak (yavaş ve kırılgan) |
+| 21 | **Ortak API katmanı** (`gc-api`) | Sim üzerindeki işlemler ve ağsız `/api` yönlendirici tek kütüphanede; sunucu ve tarayıcı bunu kullanır | İki taşıma, tek uygulama: davranış sapması olmaz, testler ikisini birden korur | Sunucudaki oturum/kapı mantığı (`sessions.rs`) ayrı kalır; tarayıcıda gerekmez |
 
 ---
 
@@ -506,7 +548,14 @@ Arayüzdeki **Sınırlar** listesi (L1–L6) ile tutarlıdır; ek olarak kod oku
 - ✱ **Deneyde "güneş fazlasına göre lider" ölçülmüyor.** `run_experiment` lider seçimine güneş fazlası olarak sıfır vektörü verir; yani ölçülen azalma **komite boyutundan** (uyarlanabilir k) gelir. Sorudaki *enerji farkındalıklı* bileşen (lider = güneş fazlası en yüksek ev) yalnızca canlı zincirde çalışır ve enerjiye etkisi ayrıca ölçülmemiştir. Dolayısıyla "enerji farkındalıklı seçim enerjiyi azaltır" iddiası bugün **kanıtsızdır**; kanıtlanan, komite küçültmenin mesaj ve CPU süresini azalttığıdır.
 - ✱ **Kaynakların bir kısmı tam okunmadı.** K4, K5, K6, K7, K10'un tam metni okunmadı (künyeler doğrulandı); EUR-Lex ve ACM bu ortamdan açılmadı. `sources.rs` her kaynağın *doğrulama* notunu ayrıca taşır.
 
-**Canlı demo için bilinen noktalar:**
+**Tarayıcı kipi (Vercel) için bilinen noktalar:**
+
+- **Deney ziyaretçinin cihazında ölçülür** (3–4× yavaş, mutlak süreler cihaza bağlı, RAPL yok); sonuç bu şekilde etiketlenir. Zayıf bir telefonda 20 blok dakikalar sürebilir (Web Worker'da çalışır, arayüz donmaz).
+- **Simülasyon sayfa yenilenince baştan başlar** (durum hiçbir yere kaydedilmez).
+- **İlk açılışta ≈ 2 MB (gzip) indirilir** ve motor ≈ 130 ms'de kurulur; çok eski tarayıcılarda WebAssembly yoksa arayüz bunu söyler.
+- Sunucu tarafı sorunları (kimlik doğrulama, oturum seli, kredi) bu kipte yoktur: sunucu yok.
+
+**Sunucu kipi (Railway) için bilinen noktalar:**
 
 *Çözüldü (bu sürümde):* sunucu artık `HOST` ile `0.0.0.0`'a bağlanabilir; CORS varsayılan olarak **kapalı** (yalnızca `GC_CORS_ORIGIN` ile açılır); paylaşılan simülasyon yok, `reset` dahil her komut yalnız çağıranın oturumunu etkiler (bkz. [4.5](#45-oturum-modeli-cihaz-başına-simülasyon)).
 
@@ -568,7 +617,24 @@ docker run --rm -p 8080:8080 greenconsensus      # → http://localhost:8080
 
 Oturum açılışında motor 00:00 → 13:40 arasını önceden simüle eder (≈50 ms). Konsensüs deneyi için konsolda *Konsensüs → Deneyi çalıştır* (veya `POST /api/consensus/experiment?sid=… ` ile `{"blocks": 20}`).
 
-**Canlı demo: Railway (ücretsiz plan).** Canlı adres Railway'de çalışır; `Dockerfile` olduğu gibi kullanılır, ek ayar dosyası gerekmez (`PORT`'u Railway verir, imaj `HOST=0.0.0.0` ayarlar).
+**Canlı demo: Vercel (tarayıcıda WebAssembly motoru).** Yalnızca statik dosya gerekir; Rust araç zinciri Vercel'de kurulmaz, üretilen paket (`web/src/wasm`) depoda commit'lidir. `web/vercel.json` derleme komutunu (`VITE_ENGINE=wasm npm run build`) ve hash'li dosyalar için değişmez önbellek başlığını verir.
+
+```bash
+cd web && vercel link --yes --project greenconsensus   # bir kez
+vercel deploy                                          # önizleme adresi
+vercel deploy --prod                                   # üretim (greenconsensus.vercel.app)
+```
+
+WebAssembly paketini yeniden üretmek (Rust kodu değişince) ve yerelde denemek:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked   # crates/gc-wasm/Cargo.toml'daki sürümle aynı olmalı
+./scripts/build-wasm.sh                                     # → web/src/wasm (commit'lenir)
+cd web && VITE_ENGINE=wasm npx vite                         # sunucusuz, tarayıcı kipi
+```
+
+**Yedek: Railway (ücretsiz plan, Rust sunucusu).** Canlı adres Railway'de çalışır; `Dockerfile` olduğu gibi kullanılır, ek ayar dosyası gerekmez (`PORT`'u Railway verir, imaj `HOST=0.0.0.0` ayarlar).
 
 ```bash
 railway login                                    # tarayıcıda onay (bir kez)
@@ -593,7 +659,7 @@ python3 docs/figures/make_figures.py    # SVG grafikler (yalnızca standart küt
 ## 12. Test ve doğrulama
 
 ```bash
-cargo test --workspace      # gc-core: 4 test · gc-server: 6 test
+cargo test --workspace      # gc-core: 4 · gc-api: 5 · gc-server: 6
 ```
 
 | Test | Neyi güvence altına alır |
@@ -607,18 +673,24 @@ cargo test --workspace      # gc-core: 4 test · gc-server: 6 test
 | `full_server_says_503_and_never_evicts_a_watched_session` | sınır dolunca `503`; izlenen oturum asla çıkarılmaz, izlenmeyen yer açar |
 | `only_watched_sessions_advance_and_get_frames` | yalnız izlenen oturum ilerler ve kare alır, izlenmeyen donar |
 | `sweep_drops_only_idle_unwatched_sessions` | boşta ve izlenmeyen oturum silinir, izlenen kalır |
+| `controls_change_this_engine_and_the_snapshot_shows_it` (gc-api) | tarayıcı motoru: kontroller yalnız bu motoru değiştirir, bağımsız ikinci motor etkilenmez; hız sınırı sunucuyla aynı |
+| `errors_use_the_same_status_codes_as_the_server` (gc-api) | 404/400 kodları ve hata gövdeleri sunucuyla aynı |
+| `experiment_flow_begin_run_finish_and_the_answer_updates` (gc-api) | deney başlat → çalıştır → bitir; ikinci başlatma 409; cevap ölçümü yansıtır |
+| `reports_and_ledger_and_risk_are_served` (gc-api) | dört PDF (`%PDF`), defter doğrulaması, risk eğrisi |
 | `limits_cap_speed_validators_and_a_single_experiment_at_a_time` | hız ve doğrulayıcı sınırı; deney kapısı ikinci deneyi `409` ile reddeder, bırakılınca serbest kalır |
 
 `docs/figures/make_figures.py`, Rust formüllerinin Python portunu çalıştırırken uygulamanın gösterdiği değerlere karşı kendini sınar (k = 61, 15 939 → 5 979, 25/30/33 saldırgan için 5,1e−3 / 0,16 / 0,44); biri sapsa betik hata verir.
 
-> Arayüz geliştirme sırasında Playwright betikleriyle sınandı. Oturum yalıtımı gerçek tarayıcıda da doğrulandı (iki ayrı bağlam = iki cihaz: biri duraklatır/600× yapar/senaryo değiştirir, diğeri etkilenmez; yenileme aynı oturumda devam eder; sunucu dolunca "Demo şu an dolu" ekranı; 11 kontrol geçti). Bu betikler **depoda tutulmuyor, otomatik arayüz test paketi henüz yok**. Konsensüs deneyi Rust'ta birim testle kapsanmamıştır; doğrulama deneyin kendi çıktısıyla (vaat–kanıt tablosu) yapılır.
+> Arayüz geliştirme sırasında Playwright betikleriyle sınandı. Oturum yalıtımı gerçek tarayıcıda da doğrulandı (iki ayrı bağlam = iki cihaz: biri duraklatır/600× yapar/senaryo değiştirir, diğeri etkilenmez; yenileme aynı oturumda devam eder; sunucu dolunca "Demo şu an dolu" ekranı; 11 kontrol geçti). **Tarayıcı kipi** de gerçek tarayıcıda, Rust sunucusu **hiç çalışmadan** doğrulandı (15 kontrol, hem yerel statik sunucuda hem canlı Vercel adresinde): iki sayfa bağımsız, PDF sayfada üretilir (`%PDF`), deney Web Worker'da çalışırken arayüz donmaz, sonuç "tarayıcıda ölçüldü" diye etiketlenir, cevap ölçümü yansıtır ve başka sayfanın cevabına sızmaz, hiçbir `/api` isteği ağa çıkmaz. Bu betikler **depoda tutulmuyor, otomatik arayüz test paketi henüz yok**. Konsensüs deneyi Rust'ta birim testle kapsanmamıştır; doğrulama deneyin kendi çıktısıyla (vaat–kanıt tablosu) yapılır.
 
 ---
 
 ## 13. Yol haritası
 
 - [x] **Cihaz başına simülasyon**, `HOST`/`PORT`/CORS ayarları, `Dockerfile`, `/healthz` (bkz. [4.5](#45-oturum-modeli-cihaz-başına-simülasyon)).
-- [ ] **Canlıya alma** — barındırıcı seçimi ve ilk dağıtım; barındırıcıda yük ve bant genişliğinin yeniden ölçülmesi.
+- [x] **Canlıya alma**: Railway (sunucu kipi, yedek) ve Vercel (tarayıcıda WebAssembly, ücretsiz ve sınırsız).
+- [ ] Vercel'i GitHub'a bağlamak (her PR için önizleme adresi, `main` birleşince otomatik üretim dağıtımı).
+- [ ] `.wasm` boyutunu küçültmek (`wasm-opt`, yazı tipi alt kümeleme) ve yerelde `docker build` ile imajı doğrulamak.
 - [ ] **Anlık görüntüyü küçült** — değişmeyen `ledger`/`events`/`spec` alanlarını her karede göndermemek (ek ≈ %20–30 tasarruf).
 - [ ] **RAPL ölçümü** — okuma izni verilip deney yeniden çalıştırılınca V4 satırı ve genel cevap kanıta göre güncellenir.
 - [ ] **Lider seçiminin enerji etkisini ölç** — deneye gerçek güneş fazlası vektörü verip "enerji farkındalıklı" bileşenin tek başına etkisini ayrı raporla; sınırlara ekle.
@@ -651,6 +723,7 @@ Tam künyeler, "bu projenin aldığı şey" ve "nasıl doğrulandı" notlarıyla
 
 ## 15. Üçüncü taraf bileşenler
 
-- **DejaVu Sans** (PDF raporlarında Türkçe karakterler için gömülüdür): Bitstream Vera / DejaVu lisansı; telif ve izin metni [`crates/gc-server/assets/DEJAVU-LICENSE.txt`](crates/gc-server/assets/DEJAVU-LICENSE.txt) dosyasındadır.
+- **DejaVu Sans** (PDF raporlarında Türkçe karakterler için gömülüdür): Bitstream Vera / DejaVu lisansı; telif ve izin metni [`crates/gc-api/assets/DEJAVU-LICENSE.txt`](crates/gc-api/assets/DEJAVU-LICENSE.txt) dosyasındadır.
+- **printpdf 0.7.0** (MIT): tarayıcı için derlenmediğinden küçük bir yamayla `vendor/printpdf` altında tutulur; değişiklikler ve gerekçe [`vendor/printpdf/PATCH.md`](vendor/printpdf/PATCH.md) dosyasında, lisansı `vendor/printpdf/LICENSE`. Yukarıdaki kütüphanenin ICC renk profili (`CoatedFOGRA39.icc`) de onunla gelir.
 - Rust ve npm bağımlılıkları `Cargo.lock` ve `web/package-lock.json` içinde sabitlenmiştir; kendi lisanslarıyla gelir.
 - Görsel referans: tasarım sırasında bir inverter izleme uygulamasının ekran görüntüsüne yalnızca teknik referans olarak bakıldı; hiçbir görsel varlık kopyalanmadı, tüm 3D modeller bu projeye aittir.

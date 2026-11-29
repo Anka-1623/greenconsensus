@@ -1,3 +1,4 @@
+#![allow(warnings)] // vendored copy: upstream lints are not ours to fix (see PATCH.md)
 //! `printpdf` is a library designed for creating printable PDF documents.
 //!
 //! [Crates.io](https://crates.io/crates/printpdf) | [Documentation](https://docs.rs/printpdf)
