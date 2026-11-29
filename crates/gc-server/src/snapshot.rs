@@ -93,7 +93,7 @@ fn city(s: &Sim) -> Value {
         "renew_share": if supply > 0.0 { (renew - c.export_kw.min(renew)) / (supply - c.export_kw.min(supply)).max(1e-9) } else { 0.0 },
         "tm_mva": (c.import_kw - c.export_kw + c.plant_kw).abs().max((c.load_kw + c.camlik_kw).abs()) / 1000.0 / 0.95,
         "tm_rated_mva": TM_MVA, "plant_rated_kw": PLANT_KW, "ges2_kwp": GES2_KWP, "res2_units": RES2_UNITS, "res2_unit_kw": RES2_UNIT_KW,
-        "ef_gas": EF_GAS, "ef_grid": EF_GRID,
+        "ef_gas": EF_GAS, "ef_grid": EF_GRID, "region": gc_core::sources::REGION_NAME,
         "day": c.day,
         "districts": c.districts(),
         "buildings": c.st.iter().map(|b| [b.load_kw, b.pv_kw, if b.running { 1.0 } else { 0.0 }, b.shed]).collect::<Vec<_>>(),

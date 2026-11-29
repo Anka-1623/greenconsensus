@@ -74,6 +74,17 @@ koruyarak daha az enerji tüketebilir mi?"
      doğrudan sunabilir, tek port.
    - Rust araç zinciri `~/.cargo/bin` (PATH'te değil, tam yolla çağrılır).
 
+10. **Bölge AB (EU-27); CO₂ katsayıları kaynaklı** (kullanıcı kararı, 28 Kasım). Şebeke 183,4 gCO₂e/kWh (EEA, EU-27, 2024;
+    2025 erken tahmini 178,5), doğalgaz kombine çevrim 370 g/kWh (IPCC AR5 Annex III Tablo A.III.2 doğrudan salım
+    medyanı, aralık 350–490; IPCC 2006 yakıt verisi 56 100 kg/TJ ÷ %55 verimle 367 g/kWh çapraz kontrol, `cargo test`
+    doğrular). Yaşam döngüsü (PV 41–48, rüzgâr 11, gaz 490) toplamlara girmez, raporda bilgi olarak yazılır.
+    "Önlenen CO₂" aralık olarak verilir: alt sınır AB şebeke ortalamasının, üst sınır marjinal doğalgazın yerini
+    almasıdır. Simüle şehir hâlâ Ankara hava/yük tabanlıdır; Türkiye şebeke katsayısı kullanılmaz, raporda yazılır.
+11. **Her iddia etiketli ve kaynaklı:** `crates/gc-core/src/sources.rs` tek doğruluk kaynağıdır (problem, çözüm, vaat–kanıt,
+    sınırlar, 10 kaynak K1–K10, her kaynağın "doğrulama" notu). PDF'ler ve arayüz aynı veriyi okur. Etiketler:
+    kaynaklı / hesaplandı / ölçüldü / model / varsayım. Doğrulanamayan kaynak "doğrulanamadı" diye yazılır
+    (EUR-Lex ve ACM bu ortamdan açılmadı; K4, K5, K6, K7, K10 tam metin okunmadı).
+
 ## Konsensüs deneyi — döngüsel olmayan tasarım (taslak, onay bekliyor)
 
 - Referans: tüm n doğrulayıcının her blokta oy verdiği PBFT tarzı BFT (mesaj ~ n²).
@@ -86,6 +97,15 @@ koruyarak daha az enerji tüketebilir mi?"
 - RAPL sayaçları mevcut (AMD Ryzen 5 5500U, /sys/class/powercap/intel-rapl:0) ama root olmadan okunamıyor;
   ölçüm öncesi kullanıcının sudo ile okuma izni vermesi gerekir (yeniden başlatmada sıfırlanır).
 - Sınır: tek makinede ölçüm, gerçek dağıtık ağı temsil etmez; böyle raporlanır.
+- **Güvenlik bulgusu (28 Kasım, hesaplandı):** varsayılan N=100, 20 saldırgan, hedef 1e-6 → k=61. Komiteyi ele geçirmek için
+  ⌈61/3⌉=21 saldırgan gerekir, oysa 20 var; risk tam 0. Yani güvenlik yalnız "saldırgan ≤ 20" varsayımı altında PBFT kadar.
+  Varsayım aşılırsa risk artar (25 → 5,1e-3; 30 → 0,16; 33 → 0,44), PBFT ise 33'e kadar güvenli. Bu ödünleşim
+  V1 satırında ve sınırlarda açıkça yazılır; "güvenlik kayıpsız korunur" denmez.
+- **Deney artık hata payı verir:** blok kümeleri (2 blok) dönüşümlü PBFT/Green koşulur, küme başına azalma eşleştirilir,
+  %95 güven aralığı (Student t) yazılır. İlk ölçüm (20 blok): mesaj −%62 (15 939 → 5 979), CPU süresi −%62,8 ± 1,4
+  (437 → 163 ms/blok), onaylanan blok %100/%100, gecikme +49 ms (210 → 259). **Enerji (RAPL) hâlâ ölçülemedi**:
+  `sudo chmod a+r /sys/class/powercap/intel-rapl:0/energy_uj` gerekli. Bu yapılana kadar sorunun cevabı "kısmen"dir;
+  CPU süresi enerjinin yerine geçmez, arayüz ve PDF bunu yazar. Cevap metni canlı hesaplanır (`sources::project`).
 
 ## Dürüstlük kuralları
 
@@ -124,6 +144,7 @@ Bu proje için ilgili olanlar: `anthropic-skills:pptx` (şablonu doldurmak), `da
   - `sim.rs`: 30 sn'lik alt adımlar. Sıra: kendi PV → kendi EV → kendi batarya → komşular + GES-1/RES-1 orantılı
     (η 0,97 aynı fider / 0,95 çapraz / 0,96 tesis) → topluluk bataryası → TR-1.
     Cihazlar: ısıtma, çamaşır ("güneş saatinde" bekler), bulaşık, fırın. Günlük planlar. 15 dk'da bir blok.
+  - `sources.rs`: bölge, katsayılar, kaynakça (K1–K10), problem/çözüm/vaat–kanıt/sınır metinleri, canlı cevap (`project`).
   - `ledger.rs`: SHA-256 hash zinciri + doğrulama.
   - `consensus.rs`: eşit stake → hipergeometrik risk tam. k = hedef riski sağlayan en küçük komite
     (varsayılan 1e-6 → k=61). Lider = güneş fazlası en yüksek evdeki üye. Canlı zincir SHA-256 kullanır;
@@ -172,7 +193,7 @@ Bu proje için ilgili olanlar: `anthropic-skills:pptx` (şablonu doldurmak), `da
         DGKÇS-1 24 MW doğalgaz santrali, TM-1 50 MVA.
       - Dağıtım sırası: yenilenebilir → doğalgaz → ulusal şebeke.
       - CO₂ hesabı: santral ve şebekeden alınan enerji salım olarak, yerel yenilenebilir ise "önlenen" olarak sayılır.
-        **Katsayılar varsayım** (doğalgaz 0,37, şebeke 0,44 kg/kWh); kaynakla doğrulanacak.
+        Katsayılar 28 Kasım'da kaynaklı AB değerleriyle değiştirildi (aşağıda karar 10); eski varsayımlar (0,37 / 0,44) kalktı.
     - Çamlık mikro şebekesi aynen korunur. TR-1 üzerinden şehre bağlanır; GES-1, RES-1 ve BAT evlerin yanına taşındı.
     - Arayüz:
       - `web/src/three/cityModels.ts` + `cityScene.ts`: eski GridScene kaldırıldı.
@@ -233,5 +254,18 @@ Bu proje için ilgili olanlar: `anthropic-skills:pptx` (şablonu doldurmak), `da
     - Playwright telefon testi: 14 kontrolün 14'ü etkili.
   - Uçtan uca Playwright testi: 40 kontrolün 40'ı çalışıyor. Konsensüs deneyi testte 9 sn'de bitmedi ama sonradan
     tamamlandı, hata değil.
+- **28 Kasım, problem–çözüm–cevap denetimi.** Kullanıcı "vaat ettiğimiz ve sorumuzun cevabını yansıtmış mıyız" diye sordu.
+  Bulgu: arayüzde ve raporlarda problem, çözüm, araştırma sorusu ve cevap hiç yoktu; CO₂ katsayıları "varsayım" idi.
+  Yapılanlar:
+  - `sources.rs` (yukarıda karar 11), `GET /api/project`, `GET /api/report/ozet.pdf` (4 sayfa: soru, cevap, problem, çözüm,
+    vaat–kanıt, CO₂ tablosu, sınırlar, kaynakça).
+  - Günlük PDF: AB'ye uyarlanmış CO₂ bölümü, katsayı tablosu, "önlenen" aralığı, K1–K4. Konsensüs PDF: en üstte soru + cevap
+    + vaat–kanıt, en altta sınırlar ve K5–K10.
+  - Konsol: yeni "Araştırma özeti" sayfası (Teknik grubunda, `console/ProjectView.tsx`), Üretim tesisleri ve DGKÇS-1 kartındaki
+    "varsayım" notları kaynaklı metinle değişti, KPI'da önlenen CO₂ aralık.
+  - Test: `cargo test -p gc-core` 4/4 (katsayılar kaynak değerlerine eşit, gaz çapraz kontrolü %2 içinde, ondalık virgül).
+  - **Prod'a alma bekliyor (kullanıcı: "sonra prod'a alacağız").** Motor Rust/axum + SSE, Vercel'e doğrudan çıkmaz;
+    barındırma yeri kararı açık. Derleme hazır: `cargo build --release -p gc-server`, `cd web && npx vite build`,
+    sunucu `web/dist`'i tek porttan sunar (`PORT`, `WEB_DIST` ortam değişkenleri).
 - Bilinen bulgu: "gece tarifesi" araçları 00:00'da aynı anda şarja başlıyor (~130 kW tepe). İleride şarjlar
   zamana yayılabilir.

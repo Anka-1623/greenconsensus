@@ -1,0 +1,419 @@
+//! Single source of truth for the project's claims, CO2 factors and references.
+//!
+//! The PDF reports and the web console both read from here, so a number or a citation can
+//! never differ between them. Every claim carries a tag saying how it is known:
+//! `kaynaklı` (taken from a source), `hesaplandı` (computed exactly), `ölçüldü` (measured on this
+//! machine), `model` (simulated) or `varsayım` (assumed). Reference ids (K1…) point into [`REFERENCES`].
+
+use crate::consensus::{p_fail, ExperimentResult};
+use crate::rapl;
+use crate::sim::Sim;
+use serde::Serialize;
+
+/// The region the CO2 factors are adapted to.
+pub const REGION_ID: &str = "EU-27";
+pub const REGION_NAME: &str = "Avrupa Birliği (EU-27)";
+
+/// Grid electricity, g CO2e per kWh: EEA, EU-27, 2024 (K1). 2025 early estimate: 178.5; 1990: 500.6.
+pub const GRID_G_KWH: f64 = 183.4;
+/// Gas combined cycle, direct (stack) emissions, g CO2 per kWh: IPCC AR5 Annex III Table A.III.2 median (K2).
+pub const GAS_G_KWH: f64 = 370.0;
+/// Range of the same row (min / max).
+pub const GAS_G_KWH_RANGE: (f64, f64) = (350.0, 490.0);
+/// Natural gas CO2 content, kg per TJ: IPCC 2006 Guidelines Vol. 2 Table 2.2 (K3).
+pub const GAS_KG_TJ: f64 = 56_100.0;
+/// Median plant efficiency of gas combined cycle: IPCC AR5 Annex III Table A.III.1 (K2).
+pub const GAS_ETA: f64 = 0.55;
+/// Life-cycle medians, g CO2e per kWh: IPCC AR5 Annex III Table A.III.2 (K2).
+pub const LCA_GAS: f64 = 490.0;
+pub const LCA_PV_ROOF: f64 = 41.0;
+pub const LCA_PV_UTILITY: f64 = 48.0;
+pub const LCA_WIND_ON: f64 = 11.0;
+
+/// Independent check of the gas factor: fuel CO2 content divided by plant efficiency, g per kWh of electricity.
+pub fn gas_factor_from_fuel() -> f64 {
+    // kg/TJ × 3.6e6 J/kWh ÷ 1e12 J/TJ = kg per kWh of fuel heat; ÷ efficiency = per kWh of electricity; × 1000 = g
+    GAS_KG_TJ * 3.6e6 / 1e12 / GAS_ETA * 1000.0
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Reference {
+    pub id: &'static str,
+    pub cite: &'static str,
+    pub url: &'static str,
+    /// What this project takes from it.
+    pub used: &'static str,
+    /// How the reference was checked while preparing this report (28 Nov 2026).
+    pub checked: &'static str,
+}
+
+pub const REFERENCES: &[Reference] = &[
+    Reference {
+        id: "K1",
+        cite: "European Environment Agency (2026). Greenhouse gas emission intensity of electricity generation in Europe, EU-27, 1990–2025 (EEA indicator; yayın 14 Eki 2026, güncelleme 9 Kas 2026).",
+        url: "https://www.eea.europa.eu/en/analysis/indicators/greenhouse-gas-emission-intensity-of-1",
+        used: "Şebekeden alınan elektrik: 183,4 gCO₂e/kWh (EU-27, 2024). 2025 erken tahmini 178,5; 1990 değeri 500,6 (−%63).",
+        checked: "EEA'nın yayımladığı veri dosyası (CSV) indirilip okundu.",
+    },
+    Reference {
+        id: "K2",
+        cite: "Schlömer, S. ve ark. (2014). Annex III: Technology-specific cost and performance parameters. IPCC AR5, Working Group III, Tablo A.III.1 ve A.III.2. Cambridge University Press.",
+        url: "https://www.ipcc.ch/site/assets/uploads/2018/02/ipcc_wg3_ar5_annex-iii.pdf",
+        used: "Doğalgaz kombine çevrim: doğrudan salım 370 g/kWh (350–490), yaşam döngüsü 490 (410–650), verim %55 (41–60). Yaşam döngüsü medyanları: çatı PV 41, şebeke ölçekli PV 48, kara rüzgârı 11 g/kWh.",
+        checked: "IPCC'nin PDF'i indirilip iki tablo okundu.",
+    },
+    Reference {
+        id: "K3",
+        cite: "IPCC (2006). 2006 Guidelines for National Greenhouse Gas Inventories, Vol. 2 Energy, Ch. 2 Stationary Combustion, Tablo 2.2.",
+        url: "https://www.ipcc-nggip.iges.or.jp/public/2006gl/pdf/2_Volume2/V2_2_Ch2_Stationary_Combustion.pdf",
+        used: "Doğalgazın CO₂ içeriği 56 100 kg/TJ (54 300–58 300). Bağımsız çapraz kontrol: 56,1 g/MJ × 3,6 ÷ 0,55 verim = 367 g/kWh, K2'deki 370 ile uyumlu (testle doğrulanır).",
+        checked: "IPCC'nin PDF'i indirilip tablo okundu.",
+    },
+    Reference {
+        id: "K4",
+        cite: "Directive (EU) 2024/1711 of the European Parliament and of the Council of 13 June 2024 amending Directives (EU) 2018/2001 and (EU) 2019/944 (electricity market design). OJ L, 26.6.2024.",
+        url: "https://eur-lex.europa.eu/eli/dir/2024/1711/oj",
+        used: "Bölge AB olduğu için hukuki çerçeve: enerji paylaşımı sözleşmeleri AB elektrik piyasası kurallarının parçasıdır. Ürün işletmeci için karar desteğidir, ticari alım satım yapmaz.",
+        checked: "Avrupa Parlamentosu'nun yasama özeti arama sonucunda görüldü; EUR-Lex metni bu ortamdan açılamadı, madde numarası yazılmadı.",
+    },
+    Reference {
+        id: "K5",
+        cite: "Castro, M., Liskov, B. (1999). Practical Byzantine Fault Tolerance. Proc. 3rd Symposium on Operating Systems Design and Implementation (OSDI '99), s. 173–186.",
+        url: "https://www.usenix.org/legacy/publications/library/proceedings/osdi99/full_papers/castro/castro_html/castro.html",
+        used: "PBFT referans protokolü: hazırlık ve onay aşamalarında doğrulayıcıların hepsi birbirine mesaj gönderir, mesaj sayısı n² ile büyür. Bu projedeki PBFT referansı bu yapıyı modeller.",
+        checked: "Makale sayfası açıldı (künye doğrulandı); tam metin okunmadı.",
+    },
+    Reference {
+        id: "K6",
+        cite: "Gilad, Y., Hemo, R., Micali, S., Vlachos, G., Zeldovich, N. (2017). Algorand: Scaling Byzantine Agreements for Cryptocurrencies. SOSP '17. doi:10.1145/3132747.3132757",
+        url: "https://doi.org/10.1145/3132747.3132757",
+        used: "Stake ağırlıklı rastgele komiteyle BFT fikri literatürde var; GreenConsensus bunu 'ilk biz yaptık' diye sunmaz. Algorand komiteyi gizli (VRF) seçer; bizimki hash'ten herkesçe öngörülebilir seçilir (Sınırlar bölümüne bakın).",
+        checked: "DOI çözüldü (ACM); tam metin okunmadı.",
+    },
+    Reference {
+        id: "K7",
+        cite: "Khan, K. N., Hirki, M., Niemi, T., Nurminen, J. K., Ou, Z. (2018). RAPL in Action: Experiences in Using RAPL for Power Measurements. ACM TOMPECS 3(2). doi:10.1145/3177754",
+        url: "https://doi.org/10.1145/3177754",
+        used: "CPU paket enerjisini RAPL sayacından okuma yöntemi ve sınırları: toplam sistem gücünü yaklaşık yansıtır, ağ ve diğer bileşenleri kapsamaz.",
+        checked: "Künye arama sonucuyla doğrulandı; tam metin okunmadı.",
+    },
+    Reference {
+        id: "K8",
+        cite: "Crypto Carbon Ratings Institute (2022). The Merge – Implications on the Electricity Consumption and Carbon Footprint of the Ethereum Network. ConsenSys siparişi.",
+        url: "https://carbon-ratings.com/dl/eth-report-2022",
+        used: "Konsensüs tasarımının enerjiye etkisi büyüktür: Ethereum'un iş kanıtından stake kanıtına geçişinde yıllık elektrik 22 900 320 MWh → 2 600,86 MWh (−%99,988). Sipariş edilmiş bir rapordur; bağımsız Cambridge güncellemesi de >%99,9 azalma bildirir.",
+        checked: "CCRI'nin PDF'i indirilip tablolar okundu. Cambridge güncellemesi yalnızca arama özetinden görüldü.",
+    },
+    Reference {
+        id: "K9",
+        cite: "Mengelkamp, E., Gärttner, J., Rock, K., Kessler, S., Orsini, L., Weinhardt, C. (2018). Designing microgrid energy markets: A case study: The Brooklyn Microgrid. Applied Energy 210, 870–880. doi:10.1016/j.apenergy.2017.06.054",
+        url: "https://doi.org/10.1016/j.apenergy.2017.06.054",
+        used: "Blockchain tabanlı yerel enerji pazarı öncülü vardır. Bu proje pazarı yeniden icat etmez; kayıt ve konsensüsün enerji maliyetine odaklanır.",
+        checked: "DOI çözüldü (Elsevier); tam metin okunmadı.",
+    },
+    Reference {
+        id: "K10",
+        cite: "Saleh, Cevik (2025). Blockchain-Integrated Secure Authentication Framework for Smart Grid IoT Using Energy-Aware Consensus Mechanisms. Sensors 25(21), 6622.",
+        url: "https://www.mdpi.com/1424-8220/25/21/6622",
+        used: "Enerji farkındalıklı doğrulayıcı seçimi akıllı şebeke bağlamında önceden önerilmiş (yazarlar doğrulayıcı enerjisinde %18 düşüş bildiriyor; yazar iddiası, doğrulamadık). Bu yüzden özgünlük iddiası yapılmaz.",
+        checked: "Yalnızca arama sonucu özeti görüldü; tam metin okunmadı.",
+    },
+];
+
+pub fn reference(id: &str) -> Option<&'static Reference> {
+    REFERENCES.iter().find(|r| r.id == id)
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Item {
+    pub id: &'static str,
+    pub text: String,
+    /// kaynaklı | hesaplandı | ölçüldü | model | varsayım
+    pub tag: &'static str,
+    pub refs: Vec<&'static str>,
+}
+
+/// Turkish decimal comma: "183.4" → "183,4" (only a dot between two digits is touched).
+pub fn dec(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect();
+    c.iter()
+        .enumerate()
+        .map(|(i, &ch)| if ch == '.' && i > 0 && c[i - 1].is_ascii_digit() && c.get(i + 1).is_some_and(|n| n.is_ascii_digit()) { ',' } else { ch })
+        .collect()
+}
+
+fn item(id: &'static str, tag: &'static str, refs: &[&'static str], text: impl Into<String>) -> Item {
+    Item { id, text: dec(&text.into()), tag, refs: refs.to_vec() }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Row {
+    pub id: &'static str,
+    pub promise: &'static str,
+    /// ok | tradeoff | partial | unmeasured | pending | fail
+    pub status: &'static str,
+    pub evidence: String,
+    pub tag: &'static str,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Verdict {
+    /// supported | partial | pending | not_supported
+    pub level: &'static str,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct EmissionRow {
+    pub source: &'static str,
+    /// Operating (direct) emissions used in the simulation, g CO2e/kWh.
+    pub operating_g: f64,
+    pub range: Option<(f64, f64)>,
+    /// Life-cycle median (not included in the totals), g CO2e/kWh.
+    pub lifecycle_g: Option<f64>,
+    pub basis: &'static str,
+    pub refs: Vec<&'static str>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Project {
+    pub region_id: &'static str,
+    pub region_name: &'static str,
+    pub question: &'static str,
+    pub problem: Vec<Item>,
+    pub solution: Vec<Item>,
+    pub promise: Vec<Row>,
+    pub verdict: Verdict,
+    pub emission: Vec<EmissionRow>,
+    pub emission_note: String,
+    pub limits: Vec<Item>,
+    pub references: &'static [Reference],
+}
+
+pub const QUESTION: &str = "Enerji paylaşımı odaklı bir blockchain ağında, enerji tüketimini dikkate alan uyarlanabilir bir PoS-BFT mekanizması, standart PoS-BFT'ye kıyasla güvenlik ve işlem performansını koruyarak daha az enerji tüketebilir mi?";
+
+/// Messages per block for a committee of `k` out of `n` with `m` malicious (same model as the live ledger).
+pub fn model_messages(n: usize, m: usize, k: usize) -> u64 {
+    if k >= n {
+        return ((n - 1) + 2 * (n - m) * (n - 1)) as u64;
+    }
+    let h = k - (m * k / n);
+    ((k - 1) + 2 * h * (k - 1) + (n - k)) as u64
+}
+
+pub fn emission_rows() -> Vec<EmissionRow> {
+    vec![
+        EmissionRow { source: "Şebekeden alınan elektrik", operating_g: GRID_G_KWH, range: None, lifecycle_g: None, basis: "EU-27 ortalaması, 2024, üretim bazlı (GHG)", refs: vec!["K1"] },
+        EmissionRow { source: "DGKÇS-1 doğalgaz santrali", operating_g: GAS_G_KWH, range: Some(GAS_G_KWH_RANGE), lifecycle_g: Some(LCA_GAS), basis: "kombine çevrim, doğrudan (baca) salımı, medyan", refs: vec!["K2", "K3"] },
+        EmissionRow { source: "Çatı GES (evler, binalar)", operating_g: 0.0, range: None, lifecycle_g: Some(LCA_PV_ROOF), basis: "işletmede salım yok; yaşam döngüsü medyanı", refs: vec!["K2"] },
+        EmissionRow { source: "GES-1, GES-2 (tarla)", operating_g: 0.0, range: None, lifecycle_g: Some(LCA_PV_UTILITY), basis: "işletmede salım yok; yaşam döngüsü medyanı", refs: vec!["K2"] },
+        EmissionRow { source: "RES-1, RES-2 (rüzgâr)", operating_g: 0.0, range: None, lifecycle_g: Some(LCA_WIND_ON), basis: "işletmede salım yok; yaşam döngüsü medyanı", refs: vec!["K2"] },
+    ]
+}
+
+pub fn emission_note() -> String {
+    dec(&format!(
+        "Bölge: {REGION_NAME}. Katsayılar AB verisine göre uyarlanmıştır; senaryo hava durumu ve yük profilleri Ankara tabanlı simülasyondur, Türkiye şebekesi için ayrı bir katsayı kullanılmamıştır. \
+         Toplamlar yalnızca işletme (baca) salımını sayar; üretim ve kurulumdan gelen yaşam döngüsü salımı dahil değildir (tablodaki IPCC medyanları: çatı PV {LCA_PV_ROOF:.0}, tarla PV {LCA_PV_UTILITY:.0}, rüzgâr {LCA_WIND_ON:.0}, doğalgaz CC {LCA_GAS:.0} g/kWh). \
+         'Önlenen CO₂' bir karşı-olgusal hesaptır ve tabanına bağlıdır: yenilenebilirin yerini marjinal doğalgaz santralinin ({GAS_G_KWH:.0} g/kWh) aldığı varsayılırsa üst sınır, AB şebeke ortalamasının ({GRID_G_KWH:.1} g/kWh) aldığı varsayılırsa alt sınır elde edilir; ikisi birlikte verilir."
+    ))
+}
+
+pub fn limits(s: &Sim) -> Vec<Item> {
+    let n = s.pool.cfg.n;
+    vec![
+        item("L1", "model", &["K7"], "Ölçüm tek bilgisayarda yapılır; doğrulayıcılar aynı süreçte simüle edilir ve ağ gecikmesi düzgün dağılımdan örneklenir. Sonuç gerçek dağıtık ağın enerjisini göstermez, iki yöntemin aynı koşullarda göreli maliyetini gösterir."),
+        item("L2", "model", &["K7"], "RAPL yalnızca CPU paketinin enerjisini okur; ağ, bellek ve diğer bileşenler kapsam dışıdır. Gerçek ağda mesaj azalması ağ enerjisini de azaltabilir, bunu ölçmedik."),
+        item("L3", "hesaplandı", &["K5", "K6"], format!("Güvenlik varsayıma bağlıdır: PBFT, kötü niyetli düğümler < n/3 olduğu sürece güvenlidir; GreenConsensus ise komiteyi saldırgan sayısının ≤ {} olduğu varsayımına göre boyutlandırır (hedef risk ≤ {:.0e}). Bu varsayım aşılırsa komitenin ele geçirilme riski PBFT'den hızlı büyür (Vaat V1'deki sayılar). Eşit stake ve rastgele dağılım varsayılır; komite blok hash'inden herkesçe öngörülebilir seçildiği için seçimden sonra düğüm ele geçirebilen uyarlanabilir saldırgan modellenmedi (Algorand gizli VRF seçimiyle bunu ele alır).", s.pool.m, s.pool.cfg.target_risk)),
+        item("L4", "varsayım", &[], format!("N = {n} doğrulayıcı simüle edilir; gerçek bir ağ kurulmadı, gerçek elektrik aktarılmadı. Ekipman profilleri seed'li rastgele üretilir.")),
+        item("L5", "varsayım", &["K1", "K2"], "CO₂ hesabı bölgeye bağlıdır (AB katsayıları). Yaşam döngüsü salımı toplamlara girmez. Elektrik şebekesi için üretim bazlı ortalama kullanılır, marjinal salım değil."),
+        item("L6", "kaynaklı", &["K10", "K9"], "Enerji farkındalıklı doğrulayıcı seçimi ve blockchain tabanlı mikro şebeke pazarları literatürde var; özgünlük iddiası yoktur. Katkı, aynı iş yükünde PBFT ile yan yana ölçülmüş enerji, güvenlik riski ve gecikme ödünleşimidir."),
+    ]
+}
+
+/// Builds the live, evidence-tagged project statement from the current simulation and the last experiment.
+pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
+    let (n, m, k) = (s.pool.cfg.n, s.pool.m, s.pool.k);
+    let target = s.pool.cfg.target_risk;
+    let p = p_fail(n, m, k);
+    let (pm, gm) = (model_messages(n, m, n), model_messages(n, m, k));
+    let msg_red = (1.0 - gm as f64 / pm as f64) * 100.0;
+    let (chain_ok, _) = s.ledger.verify();
+    let rapl_st = rapl::status();
+    let decarb = (1.0 - GRID_G_KWH / 500.56) * 100.0;
+
+    let problem = vec![
+        item("P1", "kaynaklı", &["K1"], format!("AB elektriğinin karbon yoğunluğu 1990'da 500,6 g CO₂e/kWh iken 2024'te {GRID_G_KWH:.1} g'a düştü (−%{decarb:.0}). EEA bu düşüşü yenilenebilir üretim artışına bağlıyor. Yenilenebilir enerjinin yerelde, fazlasını boşa atmadan kullanılması bu kazancın devamıdır.")),
+        item("P2", "kaynaklı", &["K4", "K9"], "AB 2024 elektrik piyasası reformuyla (Directive (EU) 2024/1711) tüketicilerin enerji paylaşımı sözleşmeleri yapabilmesini düzenledi; blockchain tabanlı mahalle pazarları da denendi (Brooklyn Microgrid). Kim kime ne zaman ne kadar enerji verdi sorusunun tarafsız doğrulanabilir bir kaydı gerekir (bu çıkarım bizimdir)."),
+        item("P3", "kaynaklı", &["K5", "K8"], "Bu kaydı tutan konsensüsün enerji maliyeti tasarıma bağlıdır: PBFT'de her blokta doğrulayıcıların hepsi birbirine mesaj gönderir (n² büyüme); Ethereum'un iş kanıtından stake kanıtına geçişi tahmini yıllık elektriği 22,9 TWh'tan 2 600 MWh'a indirdi (−%99,988, sipariş edilmiş rapor). Konsensüs seçimi enerjiyi belirler; mikro şebekede bunu ölçen bir karşılaştırma gerekir."),
+    ];
+
+    let solution = vec![
+        item("S1", "model", &[], "Rust motoru 20 evlik Çamlık mikro şebekesini ve 42 binalı şehri 30 sn adımlarla simüle eder. Sıra: kendi GES → kendi araç → kendi batarya → komşular ve tesisler (kayıplı) → topluluk bataryası → ulusal şebeke. Ürün, yetkili işletmecinin kullanacağı karar destek platformudur; evden eve satış yapmaz."),
+        item("S2", "ölçüldü", &[], format!("Her enerji tahsisi SHA-256 hash zincirine yazılır; zincir her an doğrulanabilir. Şu an {} blok, {} tahsis, zincir {}.", s.ledger.blocks.len(), s.ledger.next_tx, if chain_ok { "doğrulandı" } else { "BOZUK" })),
+        item("S3", "hesaplandı", &["K5", "K6"], format!("Bloklar, PBFT'deki gibi {n} doğrulayıcının hepsiyle değil, stake ağırlıklı rastgele k = {k} kişilik komiteyle onaylanır. k, hedef güvenlik riskinden (≤ {target:.0e}, saldırgan {m}/{n}) hipergeometrik dağılımla hesaplanır, varsayılmaz. Enerji yalnızca komite içinde lider seçimini etkiler; güvenlik ağırlığı yalnızca stake'ten gelir.")),
+        item("S4", "ölçüldü", &["K7"], "Enerji beyan edilmez, ölçülür: aynı iş yükü iki yöntemde Ed25519 imzalarıyla çalıştırılır, CPU paket enerjisi RAPL sayacından okunur. İzin yoksa enerji satırı boş kalır, tahmin yazılmaz."),
+        item("S5", "kaynaklı", &["K1", "K2", "K3"], format!("CO₂ hesabı {REGION_NAME} katsayılarıyla yapılır ve her katsayının kaynağı raporda yer alır (şebeke {GRID_G_KWH:.1}, doğalgaz {GAS_G_KWH:.0} g/kWh).")),
+    ];
+
+    // ---- promise vs. evidence
+    // How fast the guarantee degrades when the attacker is stronger than the design assumed.
+    let m_pbft = (n - 1) / 3;
+    let mut stress = Vec::new();
+    for m2 in [(n as f64 * 0.25).round() as usize, (n as f64 * 0.30).round() as usize, m_pbft] {
+        if m2 > m && !stress.iter().any(|(x, _)| *x == m2) {
+            stress.push((m2, p_fail(n, m2, k)));
+        }
+    }
+    let stress_txt = stress.iter().map(|(m2, pf)| format!("{m2}/{n} saldırgan → {pf:.1e}")).collect::<Vec<_>>().join("; ");
+    let thr = k.div_ceil(3);
+    let mut promise = vec![Row {
+        id: "V1",
+        promise: "Güvenlik hedefi korunur: komitenin ele geçirilme olasılığı hedefin altında kalır.",
+        status: if p <= target { "tradeoff" } else { "fail" },
+        evidence: if p == 0.0 {
+            format!("k = {k} komitesinin ele geçirilmesi için en az ⌈k/3⌉ = {thr} saldırgan gerekir, oysa toplam saldırgan {m} olduğundan olasılık tam 0'dır (hipergeometrik). Bu, saldırgan sayısının ≤ {m} olduğu varsayımı altında PBFT kadar güvenlidir. Varsayım aşılırsa risk artar ({stress_txt}); PBFT ise {m_pbft}/{n} saldırganı kaldırır. Güvenlik, PBFT'nin 1/3 sınırından tasarım varsayımına (≤ {m}/{n}) çekilir: bu bir ödünleşimdir.")
+        } else {
+            format!("k = {k} için olasılık {p:.2e} ≤ hedef {target:.0e} (hipergeometrik, saldırgan {m}/{n}). Saldırgan daha güçlüyse risk artar ({stress_txt}); PBFT ise {m_pbft}/{n} saldırganı kaldırır. PBFT'de bu olasılık 0'dır; GreenConsensus deterministik güvenceyi olasılıksal güvenceyle değiştirir: bu bir ödünleşimdir.")
+        },
+        tag: "hesaplandı",
+    }];
+    promise.push(Row {
+        id: "V2",
+        promise: "Blok başına mesaj sayısı azalır.",
+        status: if gm < pm { "ok" } else { "fail" },
+        evidence: match exp {
+            Some(r) => format!("Modelde {pm} → {gm} (−%{msg_red:.0}). Deneyde sayılan: {:.0} → {:.0} (−%{:.0}).", r.pbft.messages_per_block, r.green.messages_per_block, (1.0 - r.green.messages_per_block / r.pbft.messages_per_block) * 100.0),
+            None => format!("Modelde {pm} → {gm} (−%{msg_red:.0}). Deney henüz çalıştırılmadı."),
+        },
+        tag: if exp.is_some() { "ölçüldü" } else { "hesaplandı" },
+    });
+    promise.push(match exp {
+        None => Row { id: "V3", promise: "CPU işi (süre) azalır.", status: "pending", evidence: "Deney çalıştırılmadı; ölçüm yok.".into(), tag: "ölçüldü" },
+        Some(r) => {
+            let (a, b) = (r.pbft.cpu_ms_per_block, r.green.cpu_ms_per_block);
+            match &r.cpu_reduction_pct {
+                Some(st) => Row {
+                    id: "V3",
+                    promise: "CPU işi (süre) azalır.",
+                    status: if st.mean - st.ci95 > 0.0 { "ok" } else { "partial" },
+                    evidence: format!("{a:.1} → {b:.1} ms/blok: −%{:.1} ± {:.1} (%95 güven aralığı, {} eşleşmiş blok kümesi, sıra dönüşümlü).", st.mean, st.ci95, st.n),
+                    tag: "ölçüldü",
+                },
+                None => Row { id: "V3", promise: "CPU işi (süre) azalır.", status: "partial", evidence: format!("{a:.1} → {b:.1} ms/blok; güven aralığı için en az 4 blok gerekir."), tag: "ölçüldü" },
+            }
+        }
+    });
+    promise.push(match exp {
+        None => Row { id: "V4", promise: "CPU paket enerjisi azalır (RAPL).", status: "pending", evidence: "Deney çalıştırılmadı.".into(), tag: "ölçüldü" },
+        Some(r) if !r.rapl.readable => Row {
+            id: "V4",
+            promise: "CPU paket enerjisi azalır (RAPL).",
+            status: "unmeasured",
+            evidence: format!("ÖLÇÜLEMEDİ: RAPL okuma izni yok, enerji satırı boş. CPU süresi enerjinin yalnızca yaklaşık göstergesidir, yerine geçmez. Açmak için: {}", rapl_st.hint),
+            tag: "ölçüldü",
+        },
+        Some(r) => match (&r.energy_reduction_pct, r.pbft.energy_j_per_block, r.green.energy_j_per_block) {
+            (Some(st), Some(a), Some(b)) => Row {
+                id: "V4",
+                promise: "CPU paket enerjisi azalır (RAPL).",
+                status: if st.mean - st.ci95 > 0.0 { "ok" } else { "partial" },
+                evidence: format!("{a:.3} → {b:.3} J/blok: −%{:.1} ± {:.1} (%95 güven aralığı, {} eşleşmiş küme).", st.mean, st.ci95, st.n),
+                tag: "ölçüldü",
+            },
+            _ => Row { id: "V4", promise: "CPU paket enerjisi azalır (RAPL).", status: "partial", evidence: "RAPL okundu ama güven aralığı için yeterli küme yok; blok sayısını artırın.".into(), tag: "ölçüldü" },
+        },
+    });
+    promise.push(match exp {
+        None => Row { id: "V5", promise: "İşlem başarısı korunur (onaylanan blok oranı).", status: "pending", evidence: "Deney çalıştırılmadı.".into(), tag: "ölçüldü" },
+        Some(r) => Row {
+            id: "V5",
+            promise: "İşlem başarısı korunur (onaylanan blok oranı).",
+            status: if r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct { "ok" } else { "fail" },
+            evidence: format!("PBFT %{:.0}, GreenConsensus %{:.0} blok onaylandı ({} blok, saldırgan {}/{}).", r.pbft.finalized_pct, r.green.finalized_pct, r.blocks, r.m, r.n),
+            tag: "ölçüldü",
+        },
+    });
+    promise.push(match exp {
+        None => Row { id: "V6", promise: "Gecikme artışı sınırlı kalır.", status: "pending", evidence: "Deney çalıştırılmadı.".into(), tag: "model" },
+        Some(r) => {
+            let (a, b) = (r.pbft.latency_ms_mean, r.green.latency_ms_mean);
+            Row {
+                id: "V6",
+                promise: "Gecikme artışı sınırlı kalır.",
+                status: "tradeoff",
+                evidence: format!("Ortalama {a:.0} → {b:.0} ms ({:+.0} ms), p95 {:.0} → {:.0} ms. Sertifikanın komite dışına ek bir ağ adımıyla gitmesi gecikmeyi artırır; ödünleşim gizlenmez. Gecikme simüle ağ modelidir.", b - a, r.pbft.latency_ms_p95, r.green.latency_ms_p95),
+                tag: "model",
+            }
+        }
+    });
+
+    // ---- overall answer, strictly from the evidence above
+    let verdict = match exp {
+        None => Verdict { level: "pending", text: format!("Soru henüz cevaplanamaz: mesaj azalması hesaplandı (−%{msg_red:.0}), ancak CPU ve enerji için deney çalıştırılmadı.") },
+        Some(r) if !r.rapl.readable => {
+            let cpu = r.cpu_reduction_pct.as_ref().map(|c| format!("CPU süresi −%{:.0} ± {:.0}", c.mean, c.ci95)).unwrap_or_else(|| "CPU süresi azaldı".into());
+            Verdict {
+                level: "partial",
+                text: format!("Kısmen destekleniyor. Ölçülen: mesaj −%{:.0}, {cpu}, {}. Ölçülemeyen: enerjinin kendisi (RAPL izni yok). Bu yüzden 'daha az enerji tüketir' iddiası henüz kanıtlanmış değildir; CPU süresi yalnızca yaklaşık göstergedir. Güvenlik yalnızca varsayılan saldırgan sınırı ({m}/{n}) içinde PBFT kadar güvenlidir, sınır aşılırsa azalır; gecikme biraz artar.", (1.0 - r.green.messages_per_block / r.pbft.messages_per_block) * 100.0, if r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct { "işlem başarısı korundu" } else { "işlem başarısı düştü" }),
+            }
+        }
+        Some(r) => match &r.energy_reduction_pct {
+            Some(e) if e.mean - e.ci95 > 0.0 && r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct && p <= target => Verdict {
+                level: "supported",
+                text: format!("Bu deney koşullarında destekleniyor: CPU paket enerjisi −%{:.1} ± {:.1} (RAPL, %95 güven aralığı), işlem başarısı korundu, güvenlik riski ≤ {target:.0e}, gecikme {:+.0} ms. Güvenlik yalnızca saldırgan ≤ {m}/{n} varsayımı altında PBFT kadardır. Kapsam: tek makine, simüle ağ, yalnızca CPU paketi.", e.mean, e.ci95, r.green.latency_ms_mean - r.pbft.latency_ms_mean),
+            },
+            Some(e) => Verdict { level: "not_supported", text: format!("Bu koşullarda enerji azalması kanıtlanamadı: −%{:.1} ± {:.1}. Blok sayısını artırıp tekrarlayın.", e.mean, e.ci95) },
+            None => Verdict { level: "partial", text: "RAPL okundu ama güven aralığı için yeterli küme yok; blok sayısını artırıp tekrarlayın.".into() },
+        },
+    };
+
+    let promise: Vec<Row> = promise.into_iter().map(|mut r| { r.evidence = dec(&r.evidence); r }).collect();
+    let verdict = Verdict { level: verdict.level, text: dec(&verdict.text) };
+
+    Project {
+        region_id: REGION_ID,
+        region_name: REGION_NAME,
+        question: QUESTION,
+        problem,
+        solution,
+        promise,
+        verdict,
+        emission: emission_rows(),
+        emission_note: emission_note(),
+        limits: limits(s),
+        references: REFERENCES,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::city::{EF_GAS, EF_GRID};
+
+    #[test]
+    fn city_constants_match_the_sourced_values() {
+        assert!((EF_GRID * 1000.0 - GRID_G_KWH).abs() < 0.05, "EF_GRID must equal the EEA value");
+        assert!((EF_GAS * 1000.0 - GAS_G_KWH).abs() < 0.5, "EF_GAS must equal the IPCC AR5 direct median");
+    }
+
+    #[test]
+    fn gas_factor_is_consistent_with_fuel_carbon_and_efficiency() {
+        // 56 100 kg/TJ ÷ 0.55 efficiency, in g/kWh_el, must agree with the IPCC AR5 median within 2 %
+        let from_fuel = gas_factor_from_fuel();
+        assert!((from_fuel - GAS_G_KWH).abs() / GAS_G_KWH < 0.02, "fuel-based check {from_fuel:.1} g/kWh vs {GAS_G_KWH}");
+    }
+
+    #[test]
+    fn decimal_comma_only_between_digits() {
+        assert_eq!(dec("183.4 g. Sonra 5.1e-3 ve v. 2"), "183,4 g. Sonra 5,1e-3 ve v. 2");
+    }
+
+    #[test]
+    fn every_cited_reference_exists() {
+        for r in REFERENCES {
+            assert!(r.url.starts_with("https://"), "{}", r.id);
+        }
+        assert!(reference("K1").is_some() && reference("K10").is_some());
+    }
+}

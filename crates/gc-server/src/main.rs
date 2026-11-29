@@ -256,6 +256,12 @@ async fn exp_start(State(app): S, Json(r): Json<ExpReq>) -> Response {
     Json(json!({ "ok": true })).into_response()
 }
 
+async fn project(State(app): S) -> Json<gc_core::sources::Project> {
+    let exp = app.exp.lock().unwrap().result.clone();
+    let s = app.sim.lock().unwrap();
+    Json(gc_core::sources::project(&s, exp.as_ref()))
+}
+
 async fn ledger(State(app): S) -> Json<Value> {
     let s = app.sim.lock().unwrap();
     let blocks: Vec<Value> = s
@@ -334,6 +340,7 @@ async fn main() {
         .route("/api/consensus/risk", get(risk))
         .route("/api/consensus/config", post(cons_config))
         .route("/api/consensus/experiment", get(exp_status).post(exp_start))
+        .route("/api/project", get(project))
         .route("/api/ledger", get(ledger))
         .route("/api/ledger/verify", get(ledger_verify))
         .route("/api/report/{kind}", get(report_pdf))
