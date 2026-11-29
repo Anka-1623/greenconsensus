@@ -434,6 +434,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gc-api"
+version = "0.1.0"
+dependencies = [
+ "gc-core",
+ "printpdf",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gc-core"
 version = "0.1.0"
 dependencies = [
@@ -450,9 +460,9 @@ name = "gc-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "gc-api",
  "gc-core",
  "http-body-util",
- "printpdf",
  "serde",
  "serde_json",
  "tokio",

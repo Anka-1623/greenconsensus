@@ -2,9 +2,7 @@
 //! Every browser gets its own simulation session (see `sessions.rs`); a single 250 ms ticker advances and
 //! streams the sessions that are being watched over SSE. A built UI in web/dist is served from the same port.
 
-mod report;
 mod sessions;
-mod snapshot;
 
 use axum::{
     extract::{Path, Query, State},
@@ -16,11 +14,12 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use gc_core::consensus::{run_experiment, ConsensusConfig};
-use gc_core::sim::{EvMode, Sim};
+use gc_api::ops::{self, Bat, Control, DevAction, EvReq, RiskQ, Share, Thermo};
+use gc_api::{report, snapshot};
+use gc_core::consensus::ConsensusConfig;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sessions::{err, lock, App, AppState as S, ExpStatus, Limits, Sess, SEED, START_H, TICK_MS};
+use sessions::{err, lock, App, AppState as S, Limits, Sess, TICK_MS};
 use std::{convert::Infallible, sync::Arc, time::Duration};
 use tokio_stream::{wrappers::BroadcastStream, Stream, StreamExt};
 use tower_http::{
@@ -28,6 +27,14 @@ use tower_http::{
     cors::CorsLayer,
     services::ServeDir,
 };
+
+/// Relays the shared API layer's result as an HTTP response.
+fn reply(r: ops::OpResult) -> Response {
+    match r {
+        Ok(v) => Json(v).into_response(),
+        Err((code, msg)) => err(StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), msg),
+    }
+}
 
 async fn state(Sess(s): Sess) -> Json<Value> {
     Json(snapshot::snapshot(&lock(&s.sim)))
@@ -51,10 +58,7 @@ async fn session_info(State(app): S, Sess(_s): Sess) -> Json<Value> {
 }
 
 async fn city_control(Sess(s): Sess, Json(r): Json<gc_core::city::CityCtlReq>) -> Response {
-    match lock(&s.sim).city_control(&r) {
-        Ok(()) => Json(json!({ "ok": true })).into_response(),
-        Err(e) => err(StatusCode::BAD_REQUEST, e),
-    }
+    reply(ops::city_control(&mut lock(&s.sim), &r))
 }
 
 async fn city_layout(Sess(s): Sess) -> Json<Value> {
@@ -73,145 +77,41 @@ async fn stream(Sess(s): Sess) -> Sse<impl Stream<Item = Result<Event, Infallibl
     Sse::new(st).keep_alive(KeepAlive::default())
 }
 
-#[derive(Deserialize)]
-struct Control {
-    speed: Option<f64>,
-    paused: Option<bool>,
-    scenario: Option<String>,
-    reset: Option<bool>,
-}
-
 async fn control(State(app): S, Sess(sess): Sess, Json(c): Json<Control>) -> Response {
     // Resets and changes only the caller's own session.
-    let mut s = lock(&sess.sim);
-    if c.reset == Some(true) {
-        let (speed, scen) = (s.speed, s.scenarios[s.scenario].id);
-        *s = Sim::new(SEED, START_H);
-        s.speed = speed;
-        let _ = s.set_scenario(scen);
-    }
-    if let Some(v) = c.speed {
-        s.speed = v.clamp(0.0, app.reg.limits.max_speed);
-    }
-    if let Some(p) = c.paused {
-        s.paused = p;
-    }
-    if let Some(id) = c.scenario {
-        if let Err(e) = s.set_scenario(&id) {
-            return err(StatusCode::BAD_REQUEST, e);
-        }
-    }
-    Json(json!({ "ok": true, "speed": s.speed, "paused": s.paused })).into_response()
-}
-
-#[derive(Deserialize)]
-struct DevAction {
-    action: String,
-    deadline: Option<f64>,
+    reply(ops::control(&mut lock(&sess.sim), c, &app.reg.limits.ops()))
 }
 
 async fn device(Sess(sess): Sess, Path((id, dev)): Path<(String, String)>, Json(a): Json<DevAction>) -> Response {
-    let mut s = lock(&sess.sim);
-    let Some(i) = s.home_index(&id) else { return err(StatusCode::NOT_FOUND, "ev yok") };
-    match s.device_action_at(i, &dev, &a.action, a.deadline) {
-        Ok(()) => Json(json!({ "ok": true })).into_response(),
-        Err(e) => err(StatusCode::BAD_REQUEST, e),
-    }
-}
-
-#[derive(Deserialize)]
-struct EvReq {
-    mode: Option<String>,
-    target: Option<f64>,
-    action: Option<String>,
-    depart: Option<f64>,
-    #[serde(rename = "return")]
-    ret: Option<f64>,
-}
-
-fn done(r: Result<(), String>) -> Response {
-    match r {
-        Ok(()) => Json(json!({ "ok": true })).into_response(),
-        Err(e) => err(StatusCode::BAD_REQUEST, e),
-    }
+    reply(ops::device(&mut lock(&sess.sim), &id, &dev, &a))
 }
 
 async fn ev(Sess(sess): Sess, Path(id): Path<String>, Json(r): Json<EvReq>) -> Response {
-    let mut s = lock(&sess.sim);
-    let Some(i) = s.home_index(&id) else { return err(StatusCode::NOT_FOUND, "ev yok") };
-    if let Some(a) = &r.action {
-        return done(s.ev_plan(i, a, r.depart, r.ret));
-    }
-    let cur = s.st[i].ev_mode;
-    let mode = match &r.mode {
-        Some(m) => match EvMode::parse(m) {
-            Some(m) => m,
-            None => return err(StatusCode::BAD_REQUEST, "geçersiz mod"),
-        },
-        None => cur,
-    };
-    done(s.set_ev_mode(i, mode, r.target))
+    reply(ops::ev(&mut lock(&sess.sim), &id, &r))
 }
 
-#[derive(Deserialize)]
-struct Thermo {
-    day: Option<f64>,
-    night: Option<f64>,
-}
 async fn thermostat(Sess(sess): Sess, Path(id): Path<String>, Json(r): Json<Thermo>) -> Response {
-    let mut s = lock(&sess.sim);
-    let Some(i) = s.home_index(&id) else { return err(StatusCode::NOT_FOUND, "ev yok") };
-    done(s.set_thermostat(i, r.day, r.night))
+    reply(ops::thermostat(&mut lock(&sess.sim), &id, &r))
 }
 
-#[derive(Deserialize)]
-struct Bat {
-    reserve: f64,
-}
 async fn battery(Sess(sess): Sess, Path(id): Path<String>, Json(r): Json<Bat>) -> Response {
-    let mut s = lock(&sess.sim);
-    let Some(i) = s.home_index(&id) else { return err(StatusCode::NOT_FOUND, "ev yok") };
-    done(s.set_battery(i, r.reserve))
+    reply(ops::battery(&mut lock(&sess.sim), &id, &r))
 }
 
-#[derive(Deserialize)]
-struct Share {
-    enabled: bool,
-}
 async fn share(Sess(sess): Sess, Path(id): Path<String>, Json(r): Json<Share>) -> Response {
-    let mut s = lock(&sess.sim);
-    let Some(i) = s.home_index(&id) else { return err(StatusCode::NOT_FOUND, "ev yok") };
-    done(s.set_share(i, r.enabled))
+    reply(ops::share(&mut lock(&sess.sim), &id, &r))
 }
 
 async fn home_history(Sess(sess): Sess, Path(id): Path<String>) -> Response {
-    let s = lock(&sess.sim);
-    let Some(i) = s.home_index(&id) else { return err(StatusCode::NOT_FOUND, "ev yok") };
-    Json(json!({ "samples": s.home_hist[i], "events": s.home_events[i] })).into_response()
-}
-
-#[derive(Deserialize)]
-struct RiskQ {
-    n: Option<usize>,
-    m: Option<usize>,
+    reply(ops::home_history(&lock(&sess.sim), &id))
 }
 
 async fn risk(State(app): S, Sess(sess): Sess, Query(q): Query<RiskQ>) -> Json<Value> {
-    let (n0, m0) = {
-        let s = lock(&sess.sim);
-        (s.pool.cfg.n, s.pool.m)
-    };
-    let n = q.n.unwrap_or(n0).clamp(4, app.reg.limits.max_validators);
-    Json(snapshot::risk_curve(n, q.m.unwrap_or(m0).min(n)))
+    Json(ops::risk(&lock(&sess.sim), &q, &app.reg.limits.ops()))
 }
 
 async fn cons_config(State(app): S, Sess(sess): Sess, Json(c): Json<ConsensusConfig>) -> Response {
-    let max_n = app.reg.limits.max_validators;
-    if c.n < 4 || c.n > max_n || !(0.0..0.34).contains(&c.malicious_frac) || c.target_risk <= 0.0 || c.delay_min_ms >= c.delay_max_ms {
-        return err(StatusCode::BAD_REQUEST, format!("geçersiz parametre (4 ≤ N ≤ {max_n}, f < 0,34, gecikme min < max)"));
-    }
-    lock(&sess.sim).set_consensus(c);
-    Json(json!({ "ok": true })).into_response()
+    reply(ops::consensus_config(&mut lock(&sess.sim), c, &app.reg.limits.ops()))
 }
 
 #[derive(Deserialize)]
@@ -219,7 +119,7 @@ struct ExpReq {
     blocks: Option<usize>,
 }
 
-async fn exp_status(Sess(sess): Sess) -> Json<ExpStatus> {
+async fn exp_status(Sess(sess): Sess) -> Json<ops::ExpStatus> {
     Json(lock(&sess.exp).clone())
 }
 
@@ -229,67 +129,43 @@ async fn exp_start(State(app): S, Sess(sess): Sess, Json(r): Json<ExpReq>) -> Re
     let Some(permit) = app.gate.try_acquire() else {
         return err(StatusCode::CONFLICT, "Şu an başka bir oturumda deney çalışıyor (ölçüm bozulmasın diye sunucuda aynı anda tek deney çalışır). Birkaç saniye sonra tekrar deneyin.");
     };
-    {
+    // Lock order everywhere: exp, then sim.
+    let params = {
         let mut e = lock(&sess.exp);
-        if e.running {
-            return err(StatusCode::CONFLICT, "deney zaten çalışıyor");
-        }
-        let blocks = r.blocks.unwrap_or(10).clamp(2, app.reg.limits.max_exp_blocks);
-        *e = ExpStatus { running: true, progress: 0.0, blocks, started_at: None, result: e.result.take() };
         let s = lock(&sess.sim);
-        e.started_at = Some(format!("{} {}", gc_core::sim::date_label(s.day), gc_core::sim::clock(s.hour())));
-    }
+        match ops::exp_begin(&s, &mut e, r.blocks, &app.reg.limits.ops()) {
+            Ok(p) => p,
+            Err((code, msg)) => return err(StatusCode::from_u16(code).unwrap_or(StatusCode::CONFLICT), msg),
+        }
+    };
     tokio::task::spawn_blocking(move || {
         let _permit = permit; // released when this thread ends, even on a panic
-        let (cfg, seed, homes, blocks) = {
-            let s = lock(&sess.sim);
-            (s.pool.cfg.clone(), s.seed, s.homes.len(), lock(&sess.exp).blocks)
-        };
-        // separate pool copy so the live simulation keeps running
-        let pool = gc_core::consensus::Pool::new(cfg, seed, homes);
         let s2 = sess.clone();
-        let res = run_experiment(&pool, blocks, seed, &move |p| lock(&s2.exp).progress = p);
-        let mut e = lock(&sess.exp);
-        e.running = false;
-        e.progress = 1.0;
-        e.result = Some(res);
+        let res = ops::exp_run(&params, &move |p| lock(&s2.exp).progress = p);
+        ops::exp_finish(&mut lock(&sess.exp), res);
     });
     Json(json!({ "ok": true })).into_response()
 }
 
-async fn project(Sess(sess): Sess) -> Json<gc_core::sources::Project> {
-    let exp = lock(&sess.exp).result.clone();
+async fn project(Sess(sess): Sess) -> Json<Value> {
+    let e = lock(&sess.exp);
     let s = lock(&sess.sim);
-    Json(gc_core::sources::project(&s, exp.as_ref()))
+    Json(ops::project(&s, &e))
 }
 
 async fn ledger(Sess(sess): Sess) -> Json<Value> {
-    let s = lock(&sess.sim);
-    let blocks: Vec<Value> = s
-        .ledger
-        .blocks
-        .iter()
-        .rev()
-        .take(200)
-        .map(|b| json!({ "height": b.height, "time": b.time, "hash": b.hash, "prev_hash": b.prev_hash, "kwh_total": b.kwh_total, "txs": b.txs, "consensus": b.consensus }))
-        .collect();
-    Json(json!({ "height": s.ledger.height(), "blocks": blocks }))
+    Json(ops::ledger(&lock(&sess.sim)))
 }
 
 async fn ledger_verify(Sess(sess): Sess) -> Json<Value> {
-    let s = lock(&sess.sim);
-    let (ok, bad) = s.ledger.verify();
-    Json(json!({ "ok": ok, "first_bad": bad, "blocks": s.ledger.blocks.len(), "tip": s.ledger.tip_hash() }))
+    Json(ops::ledger_verify(&lock(&sess.sim)))
 }
 
 async fn report_pdf(Sess(sess): Sess, Path(kind): Path<String>) -> Response {
     let kind = kind.trim_end_matches(".pdf").to_string();
-    let exp = lock(&sess.exp).result.clone();
-    let bytes = {
-        let s = lock(&sess.sim);
-        report::build(&s, &kind, exp.as_ref())
-    };
-    match bytes {
+    let e = lock(&sess.exp);
+    let s = lock(&sess.sim);
+    match report::build(&s, &kind, e.result.as_ref()) {
         Ok(b) => (
             [(header::CONTENT_TYPE, "application/pdf".to_string()), (header::CONTENT_DISPOSITION, format!("inline; filename=\"greenconsensus-{kind}.pdf\""))],
             b,
