@@ -84,6 +84,16 @@ koruyarak daha az enerji tüketebilir mi?"
     sınırlar, 10 kaynak K1–K10, her kaynağın "doğrulama" notu). PDF'ler ve arayüz aynı veriyi okur. Etiketler:
     kaynaklı / hesaplandı / ölçüldü / model / varsayım. Doğrulanamayan kaynak "doğrulanamadı" diye yazılır
     (EUR-Lex ve ACM bu ortamdan açılmadı; K4, K5, K6, K7, K10 tam metin okunmadı).
+12. **GitHub ve çalışma akışı** (kullanıcı kararı, 29 Kasım): depo https://github.com/Anka-1623/greenconsensus (özel).
+    `main` ilk push ile oluşturuldu (e818897). **Bundan sonra her değişiklik ayrı dal + Pull Request ile gider**;
+    kullanıcı PR'ı önizleyip onaylar. `main`'e doğrudan push yok, PR'ı Claude birleştirmez. Birbirine bağlı işler
+    yığılı (stacked) PR olur (ikinci PR'ın tabanı birincinin dalıdır). Canlıya alma, README PR'ları birleştikten sonra.
+13. **README** (29 Kasım): tüm projeyi anlatır: soru ve canlı cevap, problem/çözüm, ürün turu (gerçek ekran görüntüleri),
+    Mermaid mimari şemaları, tohumlu simülasyon, konsensüs deneyi + SVG grafikler, kayıt defteri, etiket sistemi,
+    16 mimari karar tablosu, sınırlar, çalıştırma, yol haritası, K1–K10. Görseller `docs/img/`; SVG'ler
+    `docs/figures/make_figures.py` ile üretilir (Rust formüllerinin Python portu, uygulamanın değerlerine karşı kendini sınar).
+    Ekran görüntüleri Playwright ile (chromium-1234) `web/dist` + `gc-server` tek portundan alınır. Mermaid blokları
+    yayından önce tarayıcıda ayrıştırılarak doğrulandı. README, `sources.rs`'teki iddialarla tutarlı kalmalıdır.
 
 ## Konsensüs deneyi — döngüsel olmayan tasarım (taslak, onay bekliyor)
 
@@ -106,6 +116,12 @@ koruyarak daha az enerji tüketebilir mi?"
   (437 → 163 ms/blok), onaylanan blok %100/%100, gecikme +49 ms (210 → 259). **Enerji (RAPL) hâlâ ölçülemedi**:
   `sudo chmod a+r /sys/class/powercap/intel-rapl:0/energy_uj` gerekli. Bu yapılana kadar sorunun cevabı "kısmen"dir;
   CPU süresi enerjinin yerine geçmez, arayüz ve PDF bunu yazar. Cevap metni canlı hesaplanır (`sources::project`).
+  29 Kasım'da yeniden ölçüldü (20 blok): mesaj −%62, CPU −%62,7 ± 1,4 (442 → 165 ms), gecikme +49 ms; RAPL hâlâ izinsiz.
+- **Bulgu (29 Kasım, README yazılırken, henüz sınırlara eklenmedi):** `run_experiment` lider seçimine güneş fazlası yerine
+  sıfır vektörü veriyor (`zeros`). Yani ölçülen azalma **komite boyutundan** (uyarlanabilir k) geliyor; sorudaki
+  "enerji farkındalıklı" bileşen (lider = güneş fazlası en yüksek ev) yalnız canlı zincirde çalışıyor ve enerjiye
+  etkisi ölçülmedi. "Enerji farkındalıklı seçim enerjiyi azaltır" iddiası bugün kanıtsız. README'de yazıldı;
+  `sources.rs` sınırlarına (L7) ve deneye gerçek güneş fazlası eklenmesi ayrı bir PR olarak önerildi.
 
 ## Dürüstlük kuralları
 
@@ -129,9 +145,14 @@ Bu proje için ilgili olanlar: `anthropic-skills:pptx` (şablonu doldurmak), `da
   Kullanıcı ekran ekran geri bildirim verecek; değişiklikler onun yorumlarıyla ilerler.
 - **28 Kasım: ön başvuru yapıldı (27 Kasım), takımın onaylanması bekleniyor.** Takım olarak katılınıyor; üyeler ve
   roller Ekip sayfası için henüz bilinmiyor.
-- Kayıt: yerel git deposu (`main`), push yok. Kimlik: Anka-1623 + GitHub noreply (yalnız bu depoda, global ayara dokunulmadı).
-- Sıradaki: kullanıcı geri bildirimiyle devam; teslim (30 Kasım) için 14 sayfalık pitch deck, CO₂ katsayılarına kaynak,
-  canlı demo bağlantısı (Vercel/WASM kararı).
+- Kayıt: git, `origin` = GitHub (karar 12). Kimlik: Anka-1623 + GitHub noreply (yalnız bu depoda, global ayara dokunulmadı).
+- **29 Kasım: GitHub'a yüklendi.** `main` = v0.5 (e818897). PR 1 (`feat/kaynakli-co2-arastirma-ozeti`): kaynaklı CO₂,
+  Araştırma özeti, dürüst konsensüs raporlaması. PR 2 (`docs/readme-mimari`, PR 1'in üstünde): README + şemalar + görseller.
+  Kullanıcı ikisini önizleyip onaylayacak; **canlıya alma ondan sonra.**
+- Canlıya alma öncesi bilinenler (README Bölüm 10): sunucu 127.0.0.1'e sabit bağlı; CORS açık; kontrol uçlarında kimlik
+  doğrulama yok, `/api/control {reset:true}` herkese açık; tek paylaşılan simülasyon; SSE ~55 KB × 4/sn istemci başına;
+  uzun ömürlü süreç, serverless'a doğrudan uymaz.
+- Sıradaki: PR onayları → canlıya alma kararı (barındırma yeri); teslim (30 Kasım) için 14 sayfalık pitch deck.
 - Açık sorular: takım üyeleri ve rolleri; hangi tema (öneri: evde enerji verimliliği veya iklim/yenilenebilir).
 
 ## Kod yapısı (v0.1)
