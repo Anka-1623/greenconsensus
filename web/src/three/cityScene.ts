@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { AssetId, Building, HomeSpec, Pick, Snapshot } from '../types'
 import { apartment, car, factory, lifeguard, lounger, mall, markM, mosque, NIGHT, park, pick, powerPlant, rnd, school, substation, tower, umbrella } from './cityModels'
 import { container, disposeTree, glow, lamp, makeHouse, mesh, pylon, rbox, solarFarm, transformer, tree, turbine, V } from './models'
-import { applySun, fmt, ortho, rig, type Rig } from './scenes'
+import { applySun, fmt, frameHeight, ortho, rig, type Rig } from './scenes'
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o)
 const C = { pos: 0x3ddc97, neg: 0xf5a524, idle: 0x51657a, blue: 0x4cc3ff, violet: 0xa78bfa, fossil: 0xff8a5b, sel: 0xe6edf3 }
@@ -82,7 +82,7 @@ export class CityScene {
     const host = cv.parentElement!
     this.w = host.clientWidth
     this.h = host.clientHeight
-    this.cam = ortho(this.w, this.h, FH0)
+    this.cam = ortho(this.w, this.h, frameHeight(this.w / this.h, FH0, 1.2))
     this.cam.far = 600
     this.cam.position.copy(LOOK).add(CAM_DIR)
     this.cam.lookAt(LOOK)
@@ -431,7 +431,8 @@ export class CityScene {
     this.w = w
     this.h = h
     const a = w / h
-    Object.assign(this.cam, { left: (-FH0 * a) / 2, right: (FH0 * a) / 2, top: FH0 / 2, bottom: -FH0 / 2 })
+    const fh = frameHeight(a, FH0, 1.2) // portrait phones: zoom out so the city is not cut at the sides
+    Object.assign(this.cam, { left: (-fh * a) / 2, right: (fh * a) / 2, top: fh / 2, bottom: -fh / 2 })
     this.cam.updateProjectionMatrix()
     this.R.r.setSize(w, h, false)
     this.R.composer.setSize(w, h)
@@ -465,7 +466,13 @@ export class CityScene {
       if (l.key.startsWith('d:')) l.el.style.visibility = near || l.el.classList.contains('shed') ? 'visible' : 'hidden'
       if (l.el.style.display === 'none') continue
       const v = l.p.clone().project(this.cam)
-      l.el.style.transform = `translate(${(((v.x + 1) / 2) * this.w).toFixed(1)}px, ${(((1 - v.y) / 2) * this.h).toFixed(1)}px) translate(-50%, -100%)`
+      let x = ((v.x + 1) / 2) * this.w
+      // narrow (phone) canvas: keep the selected label inside it instead of letting it run off the edge
+      if (this.w < 640 && l.el.classList.contains('sel')) {
+        const half = l.el.offsetWidth / 2 + 6
+        x = Math.min(Math.max(x, half), this.w - half)
+      }
+      l.el.style.transform = `translate(${x.toFixed(1)}px, ${(((1 - v.y) / 2) * this.h).toFixed(1)}px) translate(-50%, -100%)`
     }
   }
 

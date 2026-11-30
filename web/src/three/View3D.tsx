@@ -9,7 +9,10 @@ export function House3D({ home, weather }: { home: Home; weather: Snapshot['weat
   const sc = useRef<PhoneScene | null>(null)
   useEffect(() => {
     sc.current = new PhoneScene(cv.current!)
+    const ro = new ResizeObserver(() => sc.current?.resize())
+    ro.observe(cv.current!)
     return () => {
+      ro.disconnect()
       sc.current?.dispose()
       sc.current = null
     }

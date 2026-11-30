@@ -10,7 +10,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { HomeSpec, HomeState, Snapshot } from '../types'
 import { blob, canvasTex, disposeTree, LIVE, M, makeHouse, rbox, sunDir, tree, V } from './models'
 
-const DPR = Math.min(window.devicePixelRatio || 1, 1.75)
+import { LOW_POWER } from '../mobile'
+
+const DPR = Math.min(window.devicePixelRatio || 1, LOW_POWER ? 1.5 : 1.75)
 
 export interface Rig {
   r: THREE.WebGLRenderer
@@ -23,7 +25,7 @@ export interface Rig {
 }
 
 export function rig(cv: HTMLCanvasElement, w: number, h: number, cam: THREE.Camera, o: { bg: THREE.Color | THREE.Texture; dark: boolean; ao: number; bloom: number; span: number; bloomThreshold?: number }): Rig {
-  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true })
+  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: !LOW_POWER, preserveDrawingBuffer: true, powerPreference: 'high-performance' })
   r.setPixelRatio(DPR)
   r.setSize(w, h, false)
   r.shadowMap.enabled = true
@@ -38,7 +40,8 @@ export function rig(cv: HTMLCanvasElement, w: number, h: number, cam: THREE.Came
   const hemi = new THREE.HemisphereLight(0xffffff, 0xcabfa8, 0.35)
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.6)
   sun.castShadow = true
-  sun.shadow.mapSize.set(4096, 4096)
+  // 4096² shadow maps are ~64 MB each; phones get 2048² (the scenes use soft shadows anyway)
+  sun.shadow.mapSize.set(LOW_POWER ? 2048 : 4096, LOW_POWER ? 2048 : 4096)
   Object.assign(sun.shadow.camera, { left: -o.span, right: o.span, top: o.span, bottom: -o.span, near: 1, far: 120 })
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.02
@@ -52,11 +55,20 @@ export function rig(cv: HTMLCanvasElement, w: number, h: number, cam: THREE.Came
   gtao.updateGtaoMaterial({ radius: o.ao, distanceExponent: 1.4, thickness: 1, scale: 1.1, samples: 16 })
   gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 })
   gtao.blendIntensity = o.dark ? 0.9 : 1
+  gtao.enabled = !LOW_POWER // ambient occlusion is the most expensive pass; skipped on touch devices
   composer.addPass(gtao)
   let bloom: UnrealBloomPass | undefined
   if (o.bloom) composer.addPass((bloom = new UnrealBloomPass(new THREE.Vector2(w, h), o.bloom, 0.5, o.bloomThreshold ?? 0.92)))
   composer.addPass(new OutputPass())
   return { r, s, sun, hemi, composer, gtao, bloom }
+}
+
+/**
+ * Orthographic frustum height that keeps the same horizontal coverage on a narrow (portrait) canvas: `fh` is the
+ * height for aspects at or above `ref`; below that the view zooms out so the subject is not cropped at the sides.
+ */
+export function frameHeight(aspect: number, fh: number, ref = 1.45) {
+  return fh * Math.max(1, ref / aspect)
 }
 
 export function ortho(w: number, h: number, fh: number) {
@@ -80,6 +92,9 @@ export function applySun(R: Rig, target: THREE.Vector3, dist: number, az: number
 
 /* ================= phone ================= */
 export class PhoneScene {
+  private cv: HTMLCanvasElement
+  private cw = 0
+  private ch = 0
   private R: Rig
   private cam: THREE.OrthographicCamera
   private controls: OrbitControls
@@ -95,7 +110,10 @@ export class PhoneScene {
   constructor(cv: HTMLCanvasElement) {
     const w = cv.clientWidth || 352
     const h = cv.clientHeight || 228
-    this.cam = ortho(w, h, 10.6)
+    this.cv = cv
+    this.cw = w
+    this.ch = h
+    this.cam = ortho(w, h, frameHeight(w / h, 10.6))
     this.cam.position.copy(this.look).add(V(14, 11.5, 16))
     this.cam.lookAt(this.look)
     const grad = (a: string, b: string) =>
@@ -170,6 +188,22 @@ export class PhoneScene {
     const day = applySun(this.R, this.look, 22, weather.sun_az, weather.sun_elev, false)
     this.R.s.background = day < 0.5 ? this.nightTex : this.bgTex
     LIVE.cable.emissiveIntensity = st.ev_kw > 0.05 ? 1.6 : 0
+    this.dirty = true
+  }
+
+  /** The canvas changed size (phone rotated, browser bars shown/hidden): keep the house in frame. */
+  resize() {
+    const w = this.cv.clientWidth
+    const h = this.cv.clientHeight
+    if (!w || !h || (w === this.cw && h === this.ch)) return
+    this.cw = w
+    this.ch = h
+    const a = w / h
+    const fh = frameHeight(a, 10.6)
+    Object.assign(this.cam, { left: (-fh * a) / 2, right: (fh * a) / 2, top: fh / 2, bottom: -fh / 2 })
+    this.cam.updateProjectionMatrix()
+    this.R.r.setSize(w, h, false)
+    this.R.composer.setSize(w, h)
     this.dirty = true
   }
 
