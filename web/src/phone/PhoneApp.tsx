@@ -5,7 +5,7 @@ import { clock, kw, kwh, n, pct } from '../format'
 import { House3D } from '../three/View3D'
 import { LineChart } from '../ui/LineChart'
 import type { Device, Home, Snapshot } from '../types'
-import { apiUrl } from '../session'
+import { openReport } from '../session'
 
 type Tab = 'home' | 'devices' | 'share' | 'account'
 
@@ -372,7 +372,7 @@ function AccountTab({ home }: { home: Home }) {
         <div className="prow"><span>Şebekeden alınan</span><em>{kwh(t.import_kwh)}</em></div>
         <div className="prow"><span>Şebekeye verilen</span><em>{kwh(t.export_kwh)}</em></div>
         <div className="prow"><span>Araç şarjı</span><em>{kwh(t.ev_kwh)}</em></div>
-        <div style={{ marginTop: 8 }}><a className="pbtn" href={apiUrl(`/api/report/ev-${sp.id}.pdf`)} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>PDF raporu aç</a></div>
+        <div style={{ marginTop: 8 }}><a className="pbtn" href="#rapor" onClick={(e) => { e.preventDefault(); openReport(`/api/report/ev-${sp.id}.pdf`) }} style={{ color: 'inherit', textDecoration: 'none' }}>PDF raporu aç</a></div>
       </div>
       <div className="note-p">Bu bir simülasyondur: gerçek elektrik aktarımı veya fatura yoktur. Değerleri Rust motoru üretir.</div>
     </>

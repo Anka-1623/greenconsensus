@@ -6,3 +6,6 @@ web/dist
 # Claude Code yerel çalışma notları (public depoda tutulmaz)
 CLAUDE.md
 CLAUDE.local.md
+
+# Vercel CLI link metadata
+.vercel

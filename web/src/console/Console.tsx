@@ -7,7 +7,8 @@ import { GridDiagram } from './GridDiagram'
 import type { Building, Pick, Snapshot } from '../types'
 import { ProjectView } from './ProjectView'
 import { ConsensusView, HomesView, LedgerView, LinesView, PlantsView, ReportsView, ScenariosView, SettingsView, SharingView } from './views'
-import { apiFetch, apiUrl } from '../session'
+import { LOCAL } from '../engine/local'
+import { apiFetch, openReport } from '../session'
 
 export type ViewId = 'project' | 'overview' | 'map' | 'homes' | 'plants' | 'lines' | 'sharing' | 'consensus' | 'ledger' | 'scenarios' | 'reports' | 'settings'
 
@@ -379,7 +380,7 @@ function ConsensusCard({ snap, go }: { snap: Snapshot; go: (v: ViewId) => void }
 }
 
 function ReportsCard({ homeId }: { homeId: string }) {
-  const open = (k: string) => window.open(apiUrl(`/api/report/${k}.pdf`), '_blank')
+  const open = (k: string) => openReport(`/api/report/${k}.pdf`)
   return (
     <div className="card">
       <div className="h"><span>Anlık raporlar</span></div>
@@ -454,11 +455,11 @@ export function Console({ snap, conn, homeId, setHomeId, win, setWin }: { snap: 
           </nav>
           <div className="engine">
             <span className={`dot ${conn === 'live' ? '' : 'down'}`} />
-            <b>Rust motoru</b> {conn === 'live' ? 'çalışıyor' : 'bağlantı yok'}
+            <b>Rust motoru</b> {conn === 'live' ? (LOCAL ? 'bu tarayıcıda çalışıyor' : 'çalışıyor') : 'bağlantı yok'}
             <br />tick 250 ms · hız {t.paused ? 'durdu' : `${t.speed}×`}
             <br />{buildings.length} bina + 20 ev · 6 tesis
             <br />{snap.consensus.n} doğrulayıcı
-            <br />oturum: yalnız bu cihaza ait
+            <br />{LOCAL ? 'WebAssembly · yalnız bu sayfaya ait' : 'oturum: yalnız bu cihaza ait'}
           </div>
         </aside>
 

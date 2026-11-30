@@ -14,16 +14,15 @@
 //! * sessions nobody has watched for `session_ttl` are dropped;
 //! * one session's panic is caught and only removes that session.
 
-use crate::snapshot;
 use axum::{
     extract::{FromRequestParts, State},
     http::{header, request::Parts, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
-use gc_core::consensus::ExperimentResult;
+use gc_api::ops::{new_sim, ExpStatus, OpLimits};
+use gc_api::snapshot;
 use gc_core::sim::Sim;
-use serde::Serialize;
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -36,8 +35,6 @@ use std::{
 };
 use tokio::sync::broadcast;
 
-pub const SEED: u64 = 7;
-pub const START_H: f64 = 13.0 + 40.0 / 60.0;
 pub const TICK_MS: u64 = 250;
 
 /// Tunable from the environment; the defaults are safe for a small shared host.
@@ -67,6 +64,11 @@ impl Default for Limits {
 }
 
 impl Limits {
+    /// The per-operation caps the shared API layer enforces.
+    pub fn ops(&self) -> OpLimits {
+        OpLimits { max_speed: self.max_speed, max_validators: self.max_validators, max_exp_blocks: self.max_exp_blocks }
+    }
+
     pub fn from_env() -> Limits {
         fn env<T: std::str::FromStr>(k: &str, d: T) -> T {
             std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
@@ -81,15 +83,6 @@ impl Limits {
             max_exp_blocks: env("GC_MAX_EXPERIMENT_BLOCKS", d.max_exp_blocks).clamp(2, 200),
         }
     }
-}
-
-#[derive(Default, Clone, Serialize)]
-pub struct ExpStatus {
-    pub running: bool,
-    pub progress: f64,
-    pub blocks: usize,
-    pub started_at: Option<String>,
-    pub result: Option<ExperimentResult>,
 }
 
 pub struct Session {
@@ -134,10 +127,6 @@ pub struct Registry {
 /// 16–64 chars of `[A-Za-z0-9_-]`.
 pub fn valid_sid(s: &str) -> bool {
     (16..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
-
-fn new_sim() -> Sim {
-    Sim::new(SEED, START_H)
 }
 
 impl Registry {

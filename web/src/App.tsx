@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useEngine } from './api'
 import { Console, type WinState } from './console/Console'
+import { LOCAL } from './engine/local'
 import { PhoneApp } from './phone/PhoneApp'
 
 const STAGE_W = 1800
@@ -30,10 +31,12 @@ export default function App() {
           <br />
           {conn === 'full' ? (
             <>Demo şu an dolu: sunucu eşzamanlı oturum sınırında. Her cihaz kendi simülasyonunu çalıştırır, bu yüzden yer açılması birkaç dakika sürebilir. Sayfa kendiliğinden yeniden deneyecek.</>
+          ) : conn === 'down' && LOCAL ? (
+            <>Motor bu tarayıcıda başlatılamadı. Tarayıcınız WebAssembly&apos;yi desteklemiyor ya da engelliyor olabilir; güncel bir Chrome, Edge, Firefox veya Safari ile deneyin.</>
           ) : conn === 'down' ? (
             <>Rust motoruna bağlanılamadı, birkaç saniye içinde yeniden denenecek. Yerelde çalıştırıyorsanız önce sunucuyu başlatın: <code>./scripts/dev.sh</code></>
           ) : (
-            'Rust motoruna bağlanılıyor…'
+            LOCAL ? 'Motor tarayıcınızda başlatılıyor…' : 'Rust motoruna bağlanılıyor…'
           )}
         </div>
       </div>

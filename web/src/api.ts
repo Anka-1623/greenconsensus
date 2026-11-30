@@ -1,9 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
+import { LOCAL, getEngine } from './engine/local'
 import { apiFetch, apiUrl } from './session'
 import type { EventItem, HomeSample, Sample, Scenario, Snapshot } from './types'
 
 /** `full`: the server is up but has no free session slot (HTTP 503); `down`: unreachable. */
 export type Conn = 'connecting' | 'live' | 'down' | 'full'
+
+/** The engine runs in this page (WebAssembly): tick it ourselves instead of listening to a server. */
+function runLocal(setSnap: (s: Snapshot) => void, setConn: (c: Conn) => void): () => void {
+  let alive = true
+  let timer: number | undefined
+  getEngine()
+    .then((eng) => {
+      if (!alive) return
+      let last = performance.now()
+      setSnap(JSON.parse(eng.snapshot()))
+      setConn('live')
+      // A hidden tab does not advance (like the server did for an unwatched session) and resumes where it was.
+      timer = window.setInterval(() => {
+        const now = performance.now()
+        const dt = Math.min(now - last, 500)
+        last = now
+        if (document.hidden) return
+        setSnap(JSON.parse(eng.tick(dt)))
+      }, 250)
+    })
+    .catch((e) => {
+      console.error('yerel motor yüklenemedi:', e)
+      if (alive) setConn('down')
+    })
+  return () => {
+    alive = false
+    window.clearInterval(timer)
+  }
+}
 
 /** A tab hidden for this long stops streaming; the server then freezes the session until the tab is back. */
 const HIDDEN_GRACE_MS = 20000
@@ -13,6 +43,7 @@ export function useEngine() {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [conn, setConn] = useState<Conn>('connecting')
   useEffect(() => {
+    if (LOCAL) return runLocal(setSnap, setConn)
     let es: EventSource | null = null
     let retry: number | undefined
     let hiddenTimer: number | undefined
@@ -91,7 +122,7 @@ let scenarioCache: Scenario[] = []
 export const scenarios = () => scenarioCache
 
 export async function post<T = unknown>(url: string, body: unknown): Promise<T> {
-  const r = await fetch(apiUrl(url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const r = await apiFetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   const j = await r.json()
   if (!r.ok) throw new Error(j.error ?? r.statusText)
   return j

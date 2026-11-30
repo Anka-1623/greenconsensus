@@ -12,3 +12,4 @@ hex.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true
 ed25519-dalek.workspace = true
+web-time = "1"
