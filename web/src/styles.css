@@ -372,3 +372,12 @@ tr.selrow td { background: #16202a }
 .m-root .panel .h > span { flex-wrap: wrap }
 .m-root .blk summary > * { width: auto !important }
 .m-root .card .h { flex-wrap: wrap; row-gap: 4px }
+
+/* ---- 3D unavailable (no WebGL): plain placeholder instead of the scene ---- */
+.no3d { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px; text-align: center; line-height: 1.45 }
+.no3d b { font-size: 13px; font-weight: 700 }
+.no3d span { font-size: 11.5px; max-width: 280px }
+.no3d-house { color: var(--p-muted); background: #fbf6ea }
+.no3d-city { color: var(--c-muted); background: var(--c-panel) }
+.no3d svg { opacity: .7 }
+.hero:has(.no3d) .hint { display: none }
