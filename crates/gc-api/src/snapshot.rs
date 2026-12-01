@@ -89,7 +89,7 @@ fn city(s: &Sim) -> Value {
     json!({
         "load_kw": c.load_kw, "rooftop_kw": c.rooftop_kw, "ges2_kw": c.ges2_kw, "res2_kw": c.res2_kw,
         "plant_kw": c.plant_kw, "import_kw": c.import_kw, "export_kw": c.export_kw, "street_kw": c.street_kw,
-        "ev_hub_kw": c.ev_hub_kw, "camlik_kw": c.camlik_kw, "co2_kg_h": c.co2_rate_kg_h,
+        "ev_hub_kw": c.ev_hub_kw, "traffic": c.traffic, "camlik_kw": c.camlik_kw, "co2_kg_h": c.co2_rate_kg_h,
         "renew_share": if supply > 0.0 { (renew - c.export_kw.min(renew)) / (supply - c.export_kw.min(supply)).max(1e-9) } else { 0.0 },
         "tm_mva": (c.import_kw - c.export_kw + c.plant_kw).abs().max((c.load_kw + c.camlik_kw).abs()) / 1000.0 / 0.95,
         "tm_rated_mva": TM_MVA, "plant_rated_kw": PLANT_KW, "ges2_kwp": GES2_KWP, "res2_units": RES2_UNITS, "res2_unit_kw": RES2_UNIT_KW,

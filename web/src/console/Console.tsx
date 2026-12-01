@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { api, cityCtl, type Conn } from '../api'
 import { kw, kwh, n, pct, short } from '../format'
+import { signalMode, trafficWord } from '../three/trafficMode'
 import { Grid3D } from '../three/View3D'
 import { GridDiagram } from './GridDiagram'
 import type { Building, Pick, Snapshot } from '../types'
@@ -101,6 +102,21 @@ function Kpis({ snap }: { snap: Snapshot }) {
   )
 }
 
+/** Road traffic and what the signals are doing. A model of the day: it never enters the energy balance. */
+function TrafficTag({ snap }: { snap: Snapshot }) {
+  const c = snap.city
+  const mode = signalMode(snap.time.h, c.unserved_kw)
+  return (
+    <>
+      <span className="tag" title="Gün saatine ve hafta içi/sonuna bağlı bir trafik modeli (varsayım). Yalnızca haritadaki araçları belirler, enerji hesabına girmez.">
+        trafik %{n((c.traffic ?? 0) * 100, 0)} · {trafficWord(c.traffic ?? 0)}
+      </span>
+      {mode === 'night' && <span className="tag" title="Gece trafik ışıkları sarı yanıp söner; araçlar kavşaklarda sırayla geçer.">ışıklar: sarı yanıp söner</span>}
+      {mode === 'blackout' && <span className="tag down" title="Şebeke yükü karşılayamıyor: trafik ışıkları söndü, kavşaklar sırayla geçiliyor.">ışıklar söndü · elektrik kesintisi</span>}
+    </>
+  )
+}
+
 function MapPanel({ snap, selected, onPick, conn, big }: { snap: Snapshot; selected: Pick; onPick: (p: Pick) => void; conn: Conn; big?: boolean }) {
   const [reset, setReset] = useState(0)
   return (
@@ -109,6 +125,7 @@ function MapPanel({ snap, selected, onPick, conn, big }: { snap: Snapshot; selec
       <div className="maptools">
         <button className="btn" onClick={() => setReset((r) => r + 1)}>Görünümü sıfırla</button>
         <span className={`tag ${conn === 'live' ? 'live' : 'down'}`}>{conn === 'live' ? 'canlı · simülasyon' : 'motor bağlantısı yok'}</span>
+        <TrafficTag snap={snap} />
       </div>
       <div className="maplegend">
         <span><i style={{ background: 'var(--green)' }} />fazla / paylaşım</span>

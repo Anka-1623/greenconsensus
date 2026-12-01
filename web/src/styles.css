@@ -381,3 +381,4 @@ tr.selrow td { background: #16202a }
 .no3d-city { color: var(--c-muted); background: var(--c-panel) }
 .no3d svg { opacity: .7 }
 .hero:has(.no3d) .hint { display: none }
+.m-root .maptools { flex-wrap: wrap; justify-content: flex-end; left: 12px }

@@ -197,6 +197,30 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_carries_a_traffic_level_that_follows_the_time_of_day() {
+        let mut e = Engine::new();
+        let (_, a) = get(&mut e, "/api/state");
+        let start = a["city"]["traffic"].as_f64().expect("city.traffic is a number");
+        assert!((0.04..=1.0).contains(&start));
+        // the session starts on a Friday at 13:40; run on to the evening rush (18:00) at 600x
+        post(&mut e, "/api/control", json!({ "speed": 600.0 }));
+        let mut peak: f64 = 0.0;
+        for _ in 0..250 {
+            e.tick(250.0);
+            let v = serde_json::from_str::<Value>(&e.snapshot_json()).unwrap();
+            let h = v["time"]["h"].as_f64().unwrap();
+            if (17.5..18.5).contains(&h) {
+                peak = peak.max(v["city"]["traffic"].as_f64().unwrap());
+            }
+            if h >= 18.6 {
+                break;
+            }
+        }
+        assert!(peak > 0.9, "evening rush reaches near full traffic, got {peak}");
+        assert!(peak > start + 0.2, "and is clearly busier than the early afternoon start ({start})");
+    }
+
+    #[test]
     fn reports_and_ledger_and_risk_are_served() {
         let mut e = Engine::new();
         for kind in ["gunluk", "konsensus", "ozet", "ev-E07"] {

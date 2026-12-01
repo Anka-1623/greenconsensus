@@ -9,3 +9,6 @@ CLAUDE.local.md
 
 # Vercel CLI link metadata
 .vercel
+
+# local test bundles
+web/.test-build
