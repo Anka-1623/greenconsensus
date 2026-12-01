@@ -106,6 +106,12 @@ Arayüz **bölünmüş ekrandır**: solda ev sahibinin telefonu (açık tema), s
 
 Araç günleri gerçekçi akar: hafta içi ~%88 ihtimalle işe gider, izin günlerinde veya hafta sonlarında evde kalır ya da gezmeye çıkar; yolda şarj düzeyi kilometreye göre düşer ve araç yoldayken telefondaki 3D evde görünmez.
 
+
+### Gerçek telefonda (mobil düzen)
+
+Masaüstünde ekran bölünmüş bir sahnedir; **telefonda (≤ 820 px genişlik) tek sütuna döner**: ev sahibi uygulaması sahte telefon çerçevesi olmadan tam ekran açılır, üst çubuktaki anahtarla **Ev sahibi ⇄ Operatör** arasında geçilir. Operatör konsolunun yan menüsü yatay kaydırılan yapışkan bir çip şeridine dönüşür; tablolar yatay kaydırılır, kartlar alt alta dizilir, tek hat şeması okunur boyutta kalıp sağa-sola kaydırılır. Ayrıntı [4.7](#47-telefon-düzeni-responsive) bölümünde.
+
+![Telefonda: ev sahibi uygulaması (Evim, Cihazlar) ve operatör konsolu (Genel bakış, Konsensüs)](docs/img/08-mobil.jpg)
 ---
 
 ## 4. Mimari
@@ -212,7 +218,7 @@ greenconsensus/
 │       ├── ui/LineChart.tsx      # tek eksenli, hover ipuçlu grafik
 │       ├── engine/               # local.ts (WebAssembly motoru) · experiment.worker.ts · local.stub.ts
 │       ├── wasm/                 # üretilmiş WebAssembly paketi (commit'li; scripts/build-wasm.sh)
-│       └── api.ts · session.ts (cihaz kimliği, istek yönlendirme) · types.ts · format.ts
+│       └── api.ts · session.ts (cihaz kimliği, istek yönlendirme) · mobile.ts (telefon düzeni algılama) · types.ts · format.ts
 │   └── vercel.json               # Vercel: VITE_ENGINE=wasm ile derle, hash'li dosyalar değişmez önbellek
 ├── docs/
 │   ├── img/                      # README görselleri (ekran görüntüleri + SVG grafikler)
@@ -323,6 +329,27 @@ Tek bir uygulama iki taşımayı besler: sunucudaki ve tarayıcıdaki işlemler 
 **Ölçülen (geliştirme makinesi):** motor kurulumu ≈ 130 ms, tick + anlık görüntü ≈ 2 ms, PDF ≈ 40 ms (84–87 KB, sunucudakiyle aynı). Paket: `.wasm` 4,3 MB (gzip 2,0 MB, brotli ile daha küçük); ilk ziyarette iner, hash'li dosya adı ve değişmez önbellek başlığı sayesinde sonra tekrar inmez. **Deney WebAssembly'de yerelden yaklaşık 3–4 kat yavaş** (6 blok ≈ 12 sn, 20 blok ≈ 40 sn bu makinede; telefonda daha uzun), bu yüzden Web Worker'da çalışır ve arayüz donmaz; tarayıcı kipinde seçenekler 6/10/20 blok.
 
 **Bilimsel not:** tarayıcıdaki deney, ziyaretçinin cihazında ve tarayıcı zamanlayıcısıyla ölçülür; RAPL tarayıcıdan okunamaz. Sonuç "tarayıcıda (WebAssembly) ölçüldü" diye etiketlenir ve göreli azalma (dönüşümlü kümelerle eşleştirilmiş) cihazlar arasında karşılaştırılabilir, mutlak ms değerleri değildir. Asıl kanıt, yerel makinedeki yerel (native) ölçümdür (bkz. [Bölüm 6](#6-konsensüs-deneyi)).
+
+### 4.7 Telefon düzeni (responsive)
+
+Masaüstü arayüzü 1800×980'lik sabit bir sahnedir ve telefona sığdırılınca okunmaz olur. Bu yüzden telefon için **ayrı bir kabuk** vardır; masaüstü düzeni hiç değişmez.
+
+| | Masaüstü | Telefon (≤ 820 px, ya da dokunmatik + alçak ekran) |
+|---|---|---|
+| Kabuk | sabit 1800×980 sahne, pencereye ölçeklenir | `MobileShell`: üst çubuk + tek sütun, tam ekran |
+| Ev sahibi | telefon çerçevesi içinde | çerçevesiz, alt sekme çubuğu (güvenli alan payıyla) |
+| Operatör | macOS penceresi, 3 sütun | yapışkan çip şeridi + tek kaydırılan sütun; sağ panel altta |
+| Tablolar / şema | sığar | yatay kaydırılır (şema okunur boyutta) |
+| 3D | tam kalite | dokunmatik cihazda ucuz tarif: 2048² gölge, ortam kapatma (GTAO) kapalı, piksel oranı ≤ 1,5 |
+| Dokunma | fare | tek parmakla dikey kaydırma sayfayı kaydırır, yatay sürükleme döndürür, iki parmak yakınlaştırır |
+
+- **Algılama:** `web/src/mobile.ts` (`useIsMobile`). Önizleme için masaüstünde `?m=1` (telefon düzeni) ya da `?m=0` (masaüstü düzeni) eklenebilir.
+- **Kalite ayarı düzenden bağımsızdır** (`LOW_POWER`: dokunmatik ve küçük ekran): dar bir masaüstü penceresi tam kalitede kalır, bir telefon ucuz tarifle çizilir. 4096×4096'lık bir gölge haritası ≈ 64 MB tutar ve iki sahne vardır; telefonlarda belleği ve kareyi bu yüzden ucuza çektim.
+- **Dikey ekranda 3D kamera** yatay kapsamı korur (`frameHeight`): şehir yanlardan kesilmez. Seçili etiket tuval içinde tutulur, diğer etiketler (üst üste bindiği için) telefonda gizlenir; seçilenin ayrıntısı alttaki kartta.
+- iOS'ta odaklanınca sayfanın yakınlaşmaması için giriş alanları 16 px; `dvh` birimleri ve `env(safe-area-inset-*)` ile adres çubuğu ve çentik hesaba katılır; `touch-action: manipulation` ile 300 ms dokunma gecikmesi yok.
+- Ev sahnesi tuval boyutu değişince (yatay/dikey çevirme) yeniden boyutlanır.
+
+**Doğrulama (gerçek bir telefonda değil):** Chromium'da dokunmatik emülasyonla (390×844, 360×740, 320×568, 844×390 yatay, 768×1024) 16 ekran tek tek görüntü olarak incelendi ve sayfanın yatayda kayıp kaymadığı ölçüldü (kaymıyor). Ham dokunma olaylarıyla 9 işlev doğrulandı: dokunmayla termostat ve cihaz anahtarı, ev seçici, **3D sahnenin üstünde dikey kaydırmanın sayfayı kaydırması** (hem ev hem şehir), menü çipi, duraklat, yatay çevirme. Masaüstü düzeninin değişmediği ekran görüntüsüyle ve 15 kontrollü tarayıcı testiyle doğrulandı. **Doğrulanmayanlar:** gerçek bir telefonun GPU'sunda akıcılık ve bellek (ucuz tarif tahminidir), iOS Safari'deki PDF sekmesi davranışı, gerçek parmakla 3D döndürme hissi.
 
 ---
 
@@ -689,6 +716,7 @@ cargo test --workspace      # gc-core: 4 · gc-api: 5 · gc-server: 6
 
 - [x] **Cihaz başına simülasyon**, `HOST`/`PORT`/CORS ayarları, `Dockerfile`, `/healthz` (bkz. [4.5](#45-oturum-modeli-cihaz-başına-simülasyon)).
 - [x] **Canlıya alma**: Railway (sunucu kipi, yedek) ve Vercel (tarayıcıda WebAssembly, ücretsiz ve sınırsız).
+- [ ] **Gerçek telefonda deneme** (iOS Safari ve Android Chrome): akıcılık, bellek, PDF sekmesi; gerekirse 3D kalite tarifi ayarlanır.
 - [ ] Vercel'i GitHub'a bağlamak (her PR için önizleme adresi, `main` birleşince otomatik üretim dağıtımı).
 - [ ] `.wasm` boyutunu küçültmek (`wasm-opt`, yazı tipi alt kümeleme) ve yerelde `docker build` ile imajı doğrulamak.
 - [ ] **Anlık görüntüyü küçült** — değişmeyen `ledger`/`events`/`spec` alanlarını her karede göndermemek (ek ≈ %20–30 tasarruf).

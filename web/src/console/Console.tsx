@@ -468,6 +468,7 @@ export function Console({ snap, conn, homeId, setHomeId, win, setWin }: { snap: 
             {top(view)}
             <AlarmBar snap={snap} />
             {view === 'overview' && <Kpis snap={snap} />}
+            {view === 'map' && <div className="note m-only">Şemayı sağa-sola kaydırarak gezin. Bir kutuya dokununca ayrıntısı açılır; kesicilere dokununca hat açılıp kapanır.</div>}
             {view === 'overview' ? <MapPanel snap={snap} selected={pick} onPick={onPick} conn={conn} /> : <div className="map sldwrap"><GridDiagram snap={snap} pick={pick} onPick={onPick} /></div>}
             {view === 'overview' && <LedgerStrip snap={snap} />}
           </main>
