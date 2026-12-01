@@ -25,7 +25,23 @@ export interface Rig {
 }
 
 export function rig(cv: HTMLCanvasElement, w: number, h: number, cam: THREE.Camera, o: { bg: THREE.Color | THREE.Texture; dark: boolean; ao: number; bloom: number; span: number; bloomThreshold?: number }): Rig {
-  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: !LOW_POWER, preserveDrawingBuffer: true, powerPreference: 'high-performance' })
+  // Some phones refuse a context with the fuller attribute set; retry with the plainest one before giving up.
+  const attempts: THREE.WebGLRendererParameters[] = [
+    { canvas: cv, antialias: !LOW_POWER, preserveDrawingBuffer: true, powerPreference: 'high-performance' },
+    { canvas: cv, antialias: false },
+  ]
+  let r!: THREE.WebGLRenderer
+  let failure: unknown
+  for (const a of attempts) {
+    try {
+      r = new THREE.WebGLRenderer(a)
+      failure = null
+      break
+    } catch (e) {
+      failure = e
+    }
+  }
+  if (failure) throw failure
   r.setPixelRatio(DPR)
   r.setSize(w, h, false)
   r.shadowMap.enabled = true

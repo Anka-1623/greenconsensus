@@ -6,6 +6,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0f13" />
     <title>GreenConsensus · mikro şebeke demo</title>
+    <script>
+      // Last resort: if the app never mounts (a script that fails to load or parse, an old browser), a blank dark
+      // page tells nobody anything. After a while, say so and show what the browser reported.
+      window.__gcErrors = []
+      window.addEventListener('error', function (e) { window.__gcErrors.push(String((e && e.message) || e)) })
+      window.addEventListener('unhandledrejection', function (e) { window.__gcErrors.push(String((e && e.reason && e.reason.message) || (e && e.reason))) })
+      setTimeout(function () {
+        var r = document.getElementById('root')
+        if (!r || r.firstChild) return
+        r.innerHTML = '<div style="display:grid;place-items:center;height:100%;padding:24px;text-align:center;color:#8b98a5;font:14px/1.6 system-ui,sans-serif">' +
+          '<div style="max-width:420px"><b style="color:#e6edf3;font-size:16px">GreenConsensus açılamadı</b><br>' +
+          'Sayfa yüklenirken bir şey ters gitti. Tarayıcınızı güncelleyip yeniden deneyin ya da sayfayı yenileyin.<br>' +
+          '<code style="display:block;margin-top:12px;font-size:11px;color:#5c6976;word-break:break-word">' +
+          String(window.__gcErrors.slice(0, 2).join(" · ") || "hata bildirilmedi").replace(/[<>&]/g, "") + '</code></div></div>'
+      }, 15000)
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
       href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
