@@ -406,6 +406,8 @@ export interface City {
   /** per building: [load kW, pv kW, running 1/0, shed fraction] */
   buildings: [number, number, number, number][]
   ctl: { plant_enabled: boolean; plant_max_kw: number; ges2_enabled: boolean; res2_enabled: boolean; grid_connected: boolean; demand_response: boolean; smart_ev: boolean }
+  /** road traffic intensity 0..1 (a model of the day, not a measurement; it never enters the energy balance) */
+  traffic: number
   unserved_kw: number
   curtailed_kw: number
   shift_kw: number

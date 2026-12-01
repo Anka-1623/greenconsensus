@@ -132,6 +132,8 @@ pub struct City {
     pub rooftop_kw: f64,
     pub street_kw: f64,
     pub ev_hub_kw: f64,
+    /// road traffic intensity 0..1 ([`traffic_level`])
+    pub traffic: f64,
     pub camlik_kw: f64,
     pub day: CityDay,
     pub co2_rate_kg_h: f64,
@@ -154,6 +156,19 @@ fn window(h: f64, a: f64, b: f64, ramp: f64) -> f64 {
     let down = ((b - h) / ramp + 0.5).clamp(0.0, 1.0);
     up.min(down)
 }
+/// Road traffic intensity from 0 (an empty street) to 1 (rush hour). A **model, not a measurement**: weekdays have commuter
+/// peaks around 08:00 and 18:00 (Fridays a little heavier in the evening) and a lunchtime shoulder; weekends have one broad
+/// leisure hump in the afternoon and evening; nights are quiet. It only drives the animated traffic in the 3D city and the
+/// "Trafik" figure in the console; it never enters the energy balance.
+pub fn traffic_level(h: f64, workday: bool, friday: bool) -> f64 {
+    let v = if workday {
+        0.06 + 0.88 * gauss(h, 8.0, 1.0) + if friday { 1.0 } else { 0.94 } * gauss(h, 18.0, 1.4) + 0.5 * gauss(h, 12.8, 2.0)
+    } else {
+        0.05 + 0.6 * gauss(h, 14.0, 3.2) + 0.45 * gauss(h, 20.5, 1.8)
+    };
+    v.clamp(0.04, 1.0)
+}
+
 /// Weekday index (Mon = 0) for 2026; 1 Jan 2026 is a Thursday.
 pub fn weekday(doy: u32) -> u32 {
     (3 + doy - 1) % 7
@@ -264,6 +279,7 @@ impl City {
             rooftop_kw: 0.0,
             street_kw: 0.0,
             ev_hub_kw: 0.0,
+            traffic: 0.0,
             camlik_kw: 0.0,
             day: CityDay::default(),
             co2_rate_kg_h: 0.0,
@@ -333,6 +349,7 @@ impl City {
         let wd = weekday(doy);
         let workday = wd < 5;
         let friday = wd == 4;
+        self.traffic = traffic_level(h, workday, friday);
         let tt = doy as f64 * 24.0 + h;
         let noon = (sun.0 + sun.1) / 2.0;
         let prayers = [sun.0 - 1.3, noon + 0.1, noon + (sun.1 - noon) * 0.62, sun.1 + 0.05, sun.1 + 1.4];
@@ -489,5 +506,30 @@ impl City {
             }
         }
         DISTRICTS.iter().map(|(id, _)| m.remove(id).unwrap()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::traffic_level;
+
+    #[test]
+    fn rush_hours_are_busier_than_nights_and_weekends_are_calmer() {
+        let wk = |h| traffic_level(h, true, false);
+        assert!(wk(8.0) > 0.85 && wk(18.0) > 0.85, "weekday commuter peaks");
+        assert!(wk(3.0) < 0.1, "quiet night");
+        assert!(wk(12.8) > wk(10.0) - 0.01 && wk(12.8) < wk(8.0), "lunchtime shoulder is below the peaks");
+        assert!(traffic_level(8.0, false, false) < wk(8.0) - 0.4, "a Saturday morning is far calmer than a weekday morning");
+        assert!(traffic_level(18.0, true, true) >= wk(18.0), "Friday evening is at least as busy");
+    }
+
+    #[test]
+    fn traffic_level_stays_inside_zero_to_one_all_day() {
+        for wd in [(true, false), (true, true), (false, false)] {
+            for i in 0..=240 {
+                let v = traffic_level(i as f64 / 10.0, wd.0, wd.1);
+                assert!((0.04..=1.0).contains(&v), "{v} at {}", i as f64 / 10.0);
+            }
+        }
     }
 }

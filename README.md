@@ -215,9 +215,11 @@ greenconsensus/
 │       ├── phone/PhoneApp.tsx    # ev sahibi uygulaması (4 sekme)
 │       ├── console/              # Console.tsx, views.tsx, GridDiagram.tsx, ProjectView.tsx
 │       ├── three/                # models.ts, scenes.ts, cityModels.ts, cityScene.ts, View3D.tsx
+│       │                         # trafik: cityRoads.ts (yol listesi) · trafficSim.ts (çizge, araç takibi, ışıklar) · traffic.ts (çizim) · trafficMode.ts
 │       ├── ui/LineChart.tsx      # tek eksenli, hover ipuçlu grafik
 │       ├── engine/               # local.ts (WebAssembly motoru) · experiment.worker.ts · local.stub.ts
 │       ├── wasm/                 # üretilmiş WebAssembly paketi (commit'li; scripts/build-wasm.sh)
+│       ├── (tests/traffic.test.mts)  # trafik mantığı testleri, tarayıcısız: npm run test:traffic
 │       └── api.ts · session.ts (cihaz kimliği, istek yönlendirme) · mobile.ts (telefon düzeni algılama) · types.ts · format.ts
 │   └── vercel.json               # Vercel: VITE_ENGINE=wasm ile derle, hash'li dosyalar değişmez önbellek
 ├── docs/
@@ -404,6 +406,27 @@ flowchart TD
 ```
 
 **CO₂ hesabı** santralden ve şebekeden alınan enerjiyi *salım*, yerel yenilenebilir üretimi *önlenen* olarak sayar. "Önlenen CO₂" **aralık** olarak verilir: alt sınır yenilenebilirin yerini AB şebeke ortalamasının (183,4 g/kWh), üst sınır marjinal doğalgazın (370 g/kWh) alması varsayımıdır. Yaşam döngüsü salımı (PV 41–48, rüzgâr 11, gaz 490 g/kWh) toplamlara girmez, raporda bilgi olarak yazılır.
+
+### 5.4 Şehir trafiği
+
+Şehirdeki araçlar artık yola yerleştirilmiş sabit modeller değil, **şeritlerde ilerleyen, ışıklarda duran trafik**tir. İki parça birlikte çalışır:
+
+- **Motor (Rust, `city.rs::traffic_level`):** gün saatine ve hafta içi/sonuna bağlı bir **yoğunluk** (0–1). Hafta içi sabah (≈ 08:00) ve akşam (≈ 18:00) yoğunluğu, öğle omzu, cuma akşamı biraz daha yoğun; hafta sonu tek bir öğleden sonra/akşam tümseği; geceler sakin. Anlık görüntüde `city.traffic` olarak gider ve konsolda "trafik %87 · çok yoğun" etiketi olarak görünür.
+- **3D (`web/src/three/trafficSim.ts`, `traffic.ts`):** yol listesinden (`cityRoads.ts`, çizimle aynı liste) bir **şerit çizgesi** kurulur: yol parçası başına iki şerit (sağdan trafik), kavşaklarda dönüş yolları, göbekli kavşakta ada çevresinde dönen yol. Araçlar öndekini takip eder (zaman aralığı), kırmızıda durma çizgisinde durur, yeşilde geçer, sarıda duramayacak kadar yakınsa geçer; solculara karşıdan gelen trafiğe yol verir.
+
+**Işıklar yalnız büyük kavşaklarda** (her dört yollu kavşak ve iki geniş yolun T kavşağı: 8 kavşak). Küçük T kavşaklarda ana yol önceliklidir, yan yol boşluk bekler. Kavşak başına iki faz (yeşil 9 sn, sarı 2,2 sn, tümü kırmızı 1,4 sn), her kavşağın fazı farklı kaydırılmıştır.
+
+| Durum | Davranış |
+|---|---|
+| Gündüz | normal faz döngüsü |
+| **Gece** (23:30–05:00) | ışıklar **sarı yanıp söner**, araçlar kavşaklardan sırayla geçer; trafik yoğunluğu ≈ %5 |
+| **Elektrik kesintisi** (ada modunda yük atılıyor: `unserved_kw > 1`) | ışıklar **söner**, kavşaklar sırayla geçilir (etikette "ışıklar söndü") |
+| Simülasyon duraklatıldı | araçlar ve ışıklar donar |
+| Simülasyon hızı | 1× → 0,6, 60× → 1, 600× → 1,8 kat hızda akar (gerçek zamanlı çizim, simüle saat değil) |
+
+**Doğrulama:** `npm run test:traffic` (tarayıcısız, 20 kontrol): gerçek yol listesinden ağ kurulur ve simüle dakikalarca sürülür. Aynı şeritte araçlar **üst üste binmez**, **kırmızıda kavşağa girilmez**, kilitlenme olmaz (normal, gece ve elektrik kesintisi × birkaç tohum), yoğunluk hedefi izlenir, duraklatınca donar, iki eksen aynı anda yeşil olmaz, göbek yolları adadan geçmez. Gerçek tarayıcıda (`?debug` ile sayaçlar açılır): araçlar yer değiştirir, ışıklar yeşil/kırmızı döner, akşam zirvesinde yoğunluk ≈ 1, gece ≈ 0,05 ve ışıklar yanıp söner. Rust tarafında `traffic_level` ve anlık görüntü alanı testlidir.
+
+**Sınırlar (dürüstlük):** bu bir **görsel modeldir** ve yoğunluk eğrisi bir **varsayımdır**, gerçek trafik verisiyle doğrulanmadı. **Enerji hesabına hiç girmez** (yük, üretim, CO₂ aynı kalır; elektrikli araç şarjı trafikten türetilmez). Basitleştirmeler: şerit değiştirme ve sollama yok, yaya yok, yeşil dalga yok, sola dönüşte yol verme basit bir kuraldır, ışık süreleri keyfidir. En çok 46 araç (telefonda 22); gerçek bir telefon GPU'sunda başarım ölçülmedi.
 
 ---
 

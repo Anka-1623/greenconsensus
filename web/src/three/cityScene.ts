@@ -3,9 +3,13 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { AssetId, Building, HomeSpec, Pick, Snapshot } from '../types'
-import { apartment, car, factory, lifeguard, lounger, mall, markM, mosque, NIGHT, park, pick, powerPlant, rnd, school, substation, tower, umbrella } from './cityModels'
+import { apartment, factory, lifeguard, lounger, mall, markM, mosque, NIGHT, park, pick, powerPlant, rnd, school, substation, tower, umbrella } from './cityModels'
 import { container, disposeTree, glow, lamp, makeHouse, mesh, pylon, rbox, solarFarm, transformer, tree, turbine, V } from './models'
+import { ROADS } from './cityRoads'
 import { applySun, fmt, frameHeight, ortho, rig, type Rig } from './scenes'
+import { Traffic } from './traffic'
+import { signalMode } from './trafficMode'
+import type { StepOptions } from './trafficSim'
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o)
 const C = { pos: 0x3ddc97, neg: 0xf5a524, idle: 0x51657a, blue: 0x4cc3ff, violet: 0xa78bfa, fossil: 0xff8a5b, sel: 0xe6edf3 }
@@ -75,6 +79,8 @@ export class CityScene {
   private darkKey = ''
   private slow = 0
   private frames = 0
+  private traffic: Traffic
+  private tOpt: StepOptions = { density: 0.5, flash: false, dark: false, speed: 1 }
 
   constructor(cv: HTMLCanvasElement, lay: HTMLDivElement, homes: HomeSpec[], buildings: Building[], onPick: (p: Pick) => void) {
     this.cv = cv
@@ -96,6 +102,9 @@ export class CityScene {
 
     this.buildGround(s)
     this.buildRoads(s)
+    this.traffic = new Traffic(s)
+    // `?debug` exposes the traffic's counters (used by the browser tests; harmless otherwise)
+    if (new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __gc?: unknown }).__gc = { focus: (x: number, z: number, zoom: number) => { this.controls.target.set(x, 0, z); this.cam.position.set(x, 0, z).add(CAM_DIR); this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); this.controls.update() }, opts: () => this.tOpt, traffic: () => this.traffic.sim.stats(), cars: () => this.traffic.sim.cars.filter((c) => c.active).map((c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.v.toFixed(2)]), lights: () => this.traffic.signalNodes().map((n) => [n.x, n.z, this.traffic.sim.light(n, 0), this.traffic.sim.light(n, 1)]) }
 
     // buildings from the engine layout
     for (const b of buildings) {
@@ -197,7 +206,8 @@ export class CityScene {
   private buildRoads(s: THREE.Scene) {
     const asphalt = std({ color: 0x2b333c, roughness: 0.95 })
     const walk = std({ color: 0x3a434d, roughness: 1 })
-    const road = (x1: number, z1: number, x2: number, z2: number, w = 2.2, marks = true, cars = true) => {
+    // Same list the traffic drives on (cityRoads.ts). The cars on the carriageway are the moving traffic.
+    for (const { x1, z1, x2, z2, w, marks } of ROADS) {
       const horiz = z1 === z2
       const len = horiz ? Math.abs(x2 - x1) : Math.abs(z2 - z1)
       const cx = (x1 + x2) / 2
@@ -207,28 +217,7 @@ export class CityScene {
       if (marks)
         for (let t = 1.5; t < len - 1; t += 2.4)
           rbox(horiz ? 1.0 : 0.08, 0.02, horiz ? 0.08 : 1.0, markM, horiz ? Math.min(x1, x2) + t : cx, 0.1, horiz ? cz : Math.min(z1, z2) + t, s, 0).castShadow = false
-      if (cars)
-        for (let t = 3; t < len - 2; t += 5 + rnd() * 6) {
-          if (rnd() < 0.55) continue
-          const lane = (rnd() < 0.5 ? -1 : 1) * w * 0.25
-          if (horiz) car(s, Math.min(x1, x2) + t, cz + lane, lane > 0 ? Math.PI / 2 : -Math.PI / 2)
-          else car(s, cx + lane, Math.min(z1, z2) + t, lane > 0 ? 0 : Math.PI)
-        }
     }
-    road(-100, 8, 50, 8, 3.0)
-    road(-64, -10, 50, -10, 2.4)
-    road(-102, -30.5, 8, -30.5, 2.2) // sahil yolu
-    road(-66, -30.5, -66, 44, 2.4)
-    road(22, -10, 22, 44, 2.6)
-    road(-26, -10, -26, 44, 2.4)
-    road(-2, -10, -2, 8, 2.0)
-    road(-46, -30.5, -46, -10, 2.0)
-    road(4, -30.5, 4, -10, 2.0)
-    road(-66, 28.5, 58, 28.5, 2.2)
-    road(-12, 8, -12, 44, 2.0)
-    road(36, 8, 36, 28.5, 2.0)
-    road(-46, 8, -46, 28.5, 2.0)
-    road(24, 35, 57, 35, 1.8, false)
     mesh(new THREE.CylinderGeometry(4.2, 4.2, 0.09, 48), asphalt, 22, 0.06, 8, s).castShadow = false
     mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.3, 40), std({ color: 0x2f5a3c, roughness: 1 }), 22, 0.15, 8, s)
     tree(22, 8, 1.2, s)
@@ -444,6 +433,7 @@ export class CityScene {
     this.last = now
     const dt = Math.min(this.clock.getDelta(), 0.1)
     this.controls.update()
+    this.traffic.update(dt, this.tOpt)
     for (const r of this.rotors) r.r.rotation.z -= dt * this.rot[r.k]
     for (const m of [...Object.values(this.movers), ...this.drops.values()]) {
       if (!m.speed || !m.dots.length) continue
@@ -480,6 +470,14 @@ export class CityScene {
   update(snap: Snapshot, selected: Pick) {
     const T = snap.totals
     const c = snap.city
+    // traffic: how busy the roads are comes from the engine; night makes the lights flash, a power cut puts them out
+    const mode = signalMode(snap.time.h, c.unserved_kw)
+    this.tOpt = {
+      density: Math.max(0.04, c.traffic ?? 0.5),
+      flash: mode === 'night',
+      dark: mode === 'blackout',
+      speed: snap.time.paused ? 0 : snap.time.speed >= 600 ? 1.8 : snap.time.speed >= 60 ? 1 : 0.6,
+    }
     const sk = `${Math.round(snap.weather.sun_az / 2)}|${Math.round(snap.weather.sun_elev)}`
     if (sk !== this.sunKey) {
       this.sunKey = sk
@@ -625,6 +623,7 @@ export class CityScene {
     this.cv.removeEventListener('pointerup', this.onUp)
     this.controls.dispose()
     this.labels.forEach((l) => l.el.remove())
+    this.traffic.dispose()
     NIGHT.length = 0
     this.R.r.dispose()
   }
