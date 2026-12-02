@@ -452,6 +452,30 @@ fn consensus(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec
             let c1 = format!("PBFT (n={})", e.n);
             let c2 = format!("GreenConsensus (k={})", e.k);
             p.table(&[("Metrik", 70.0), (&c1, 58.0), (&c2, 58.0)], &rows);
+            let l = &e.leader;
+            p.h2("Enerji farkındalıklı lider seçimi (ablasyon)");
+            p.para(&format!(
+                "Aynı komiteler üzerinde iki lider kuralı yan yana: enerji farkındalıklı (güneş fazlası en yüksek evdeki dürüst üye) ve hash'ten rastgele dürüst üye. \
+                 {} blok, bir simüle gün boyunca eşit aralıklı. Her iki kural da yalnızca komite içinden seçer; güvenlik aynıdır."
+                , l.blocks
+            ));
+            let pc = |v: Option<f64>| v.map(|x| format!("%{}", tr(x, 0))).unwrap_or_else(|| "—".into());
+            p.table(
+                &[("Ölçü", 92.0), ("Enerji farkındalıklı", 50.0), ("Rastgele", 40.0)],
+                &[
+                    vec!["Lider güneş fazlası olan evde (tüm bloklar)".into(), format!("%{}", tr(l.aware_on_surplus_pct, 1)), format!("%{}", tr(l.random_on_surplus_pct, 1))],
+                    vec!["Lider güneş fazlası olan evde (yalnız fazla olan bloklar)".into(), pc(l.aware_on_surplus_day_pct), pc(l.random_on_surplus_day_pct)],
+                ],
+            );
+            p.para(&format!(
+                "Lider görevi: öneriyi imzalamak ve onay sertifikasını toplayıp imzalamak (≈ {} µs; imza {} µs, sertifika özeti {} µs, bu cihazda ölçüldü). Bu, Green bloğunun toplam CPU işinin %{}'idir. \
+                 Kuralın güneş fazlasına kaydırabildiği iş toplamın {} yüzde puanıdır: enerji farkındalıklı lider seçimi toplam enerjiyi azaltmaz, azalmanın tamamı komite boyutundan gelir.",
+                tr(l.leader_duty_us, 0),
+                tr(l.unit.sign_us, 0),
+                tr(l.unit.hash_us, 1),
+                tr(l.leader_share_pct, 3),
+                tr(l.work_shift_pp, 4)
+            ));
             p.para(&format!(
                 "{} blok, blok başına {} işlem, imza: {}. RAPL: {}{}. {}",
                 e.blocks,
