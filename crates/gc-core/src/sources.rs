@@ -228,6 +228,7 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L4", "varsayım", &[], format!("N = {n} doğrulayıcı simüle edilir; gerçek bir ağ kurulmadı, gerçek elektrik aktarılmadı. Ekipman profilleri seed'li rastgele üretilir.")),
         item("L5", "varsayım", &["K1", "K2"], "CO₂ hesabı bölgeye bağlıdır (AB katsayıları). Yaşam döngüsü salımı toplamlara girmez. Elektrik şebekesi için üretim bazlı ortalama kullanılır, marjinal salım değil."),
         item("L6", "kaynaklı", &["K10", "K9"], "Enerji farkındalıklı doğrulayıcı seçimi ve blockchain tabanlı mikro şebeke pazarları literatürde var; özgünlük iddiası yoktur. Katkı, aynı iş yükünde PBFT ile yan yana ölçülmüş enerji, güvenlik riski ve gecikme ödünleşimidir."),
+        item("L10", "hesaplandı", &["K1", "K2"], "Enerji paylaşımının faydası paylaşımsız bir karşı-senaryoyla ölçülür (Enerji paylaşımı ekranı, aynı gün iki kez simüle edilir): paylaşım şebekeyle alışverişi ve zirve çekişi azaltır, kendine yeterliliği artırır, ama üretim ve yük aynı kaldığından enerji tasarrufu getirmez ve hat kayıplarını artırır. Bu yüzden önlenen CO₂ yalnızca ithal edilmeyen kWh sayıldığında görünür; net (ithalat − ihracat, bataryada kalan düzeltilmiş) kazanç kayıplardan ibarettir ve sıfıra yakındır. Parasal fayda hesaplanmadı (tarife yok)."),
     ]
 }
 

@@ -248,6 +248,7 @@ Bütün `/api/*` uçları cihazın oturum kimliğini ister: `?sid=<16–64 karak
 | `/api/home/{id}/history` | GET | evin 24 saatlik örnekleri ve o eve ait olaylar |
 | `/api/consensus/risk` · `/config` | GET · POST | komite riski eğrisi · N, saldırgan oranı, hedef risk |
 | `/api/consensus/experiment` | GET · POST | oturuma özel deney durumu/sonucu · başlat (`blocks`: 2–`GC_MAX_EXPERIMENT_BLOCKS`). Sunucuda aynı anda tek deney çalışır, ikincisi `409` alır |
+| `/api/analysis/sharing` | GET | paylaşımsız eşleşmiş karşı-senaryo (`?scenario=clear\|cloudy\|windy\|cold`); iki simüle gün |
 | `/api/project` | GET | soru, cevap, problem, çözüm, vaat–kanıt, sınırlar, kaynakça (canlı) |
 | `/api/ledger` · `/api/ledger/verify` | GET | son 200 blok · zincir doğrulaması |
 | `/api/report/{gunluk\|konsensus\|ev-E07\|ozet}.pdf` | GET | anlık PDF rapor |
@@ -375,6 +376,21 @@ flowchart LR
 ```
 
 Her başarılı tahsis (kim → kim, gönderilen kWh, ulaşan kWh, η) hash zincirine yazılır. Ev sahibi paylaşımı kapatırsa o evin fazla enerjisi komşulara değil şebekeye gider.
+
+#### Paylaşım gerçekten ne katıyor? (eşleşmiş karşı-senaryo)
+
+"Enerji paylaşımı verimliliği artırır" iddiası sayıya dökülmemişti. `gc-core/src/counterfactual.rs` aynı günü iki kez simüle eder: aynı tohum, hava, evler, cihazlar ve seferler; tek fark topluluk paylaşımının **kapalı** olması (komşuya aktarım ve topluluk bataryası yok; herkes kendi güneşi, bataryası ve aracından sonra yalnızca şebekeyle alışveriş eder). Üretim ve yük iki kolda birebir aynıdır (testle doğrulanır), yani fark yalnızca paylaşımın etkisidir. Konsolda *Enerji paylaşımı* sayfasında, `GET /api/analysis/sharing` ile, PDF günlük raporda da yer alır.
+
+Bir simüle gün, yerelde ölçüldü (tohum 7, sürümler arasında ± birkaç puan; tarayıcıdaki WebAssembly matematik kütüphanesi yerelden farklı olduğundan sayılar birkaç yüzde oynar, sonuç yönü aynıdır):
+
+| Senaryo | Şebekeden alınan | Şebekeye verilen | Kendine yeterlilik | Zirve çekiş | Hat+trafo kaybı |
+|---|---|---|---|---|---|
+| Açık gün | 615 → 262 kWh (−%57) | 587 → 247 (−%58) | %24 → %67 | 106 → 97 kW | 17,0 → 22,5 kWh |
+| Parçalı bulutlu | 654 → 214 (−%67) | 529 → 99 (−%81) | %22 → %75 | 105 → 92 kW | 16,5 → 25,7 |
+| Kapalı ve rüzgârlı | 726 → 69 (−%90) | 837 → 85 (−%90) | %17 → %92 | 105 → 66 kW | 16,1 → 37,9 |
+| Soğuk ve açık | 947 → 623 (−%34) | 458 → 148 (−%68) | %20 → %47 | 124 → 121 kW | 17,8 → 22,0 |
+
+**Bulgu:** paylaşım şebeke ile alışverişi %34–90 azaltır, kendine yeterliliği %20 civarından %47–92'ye çıkarır ve zirve çekişi (TR-1 yükü) %3–38 düşürür. Ama **enerji tasarrufu getirmez**: üretim ve yük aynı olduğundan net şebeke konumu yalnızca kayıplar kadar farklıdır ve paylaşım hat kayıplarını *artırır* (17 → 22–38 kWh/gün). Bu yüzden "önlenen CO₂" iddiası **sayma biçimine bağlıdır**: ithal edilmeyen her kWh paylaşıma yazılırsa 60–120 kg/gün önlenmiş görünür (platformun sayma biçimi); ithalat − ihracat alınıp bataryada kalan enerji düzeltilirse fark ≈ 0 (−4…+3 kg), yani kayıpların etkisinden ibarettir. Paylaşımın değeri enerji değil **şebeke akışı ve zirve yükü**; parasal fayda tarife olmadığı için hesaplanmadı.
 
 **Cihazlar:** ısıtma (ısı pompası / kombi / klima), çamaşır makinesi ("güneş saatinde" başlamak üzere bekler), bulaşık makinesi, fırın, termosifon. Her birinin programı ve kW değeri vardır; cihazlara "en geç bitiş" saati verilebilir.
 
@@ -596,6 +612,7 @@ Arayüzdeki **Sınırlar** listesi (L1–L6) ile tutarlıdır; ek olarak kod oku
 - **L4 — Simülasyon.** N = 100 doğrulayıcı simüle edilir; gerçek ağ kurulmadı, gerçek elektrik aktarılmadı.
 - **L5 — CO₂ bölgeye bağlıdır.** AB katsayıları; üretim bazlı ortalama (marjinal salım değil); yaşam döngüsü toplamlara girmez.
 - **L6 — Özgünlük iddiası yok.** Enerji farkındalıklı doğrulayıcı seçimi ve blockchain mikro şebeke pazarları literatürde var [K9, K10].
+- **L10 — Paylaşımın faydası enerji değil, şebeke akışıdır.** Eşleşmiş karşı-senaryo ([5.1](#51-mikro-şebekede-enerji-tahsis-sırası)): paylaşım içe/dışa alışverişi ve zirve çekişi azaltır ama kayıpları artırır; net CO₂ kazancı ≈ 0'dır, "önlenen CO₂" yalnızca ithalat sayılırsa görünür.
 - ✱ **Deneyde "güneş fazlasına göre lider" ölçülmüyor.** `run_experiment` lider seçimine güneş fazlası olarak sıfır vektörü verir; yani ölçülen azalma **komite boyutundan** (uyarlanabilir k) gelir. Sorudaki *enerji farkındalıklı* bileşen (lider = güneş fazlası en yüksek ev) yalnızca canlı zincirde çalışır ve enerjiye etkisi ayrıca ölçülmemiştir. Dolayısıyla "enerji farkındalıklı seçim enerjiyi azaltır" iddiası bugün **kanıtsızdır**; kanıtlanan, komite küçültmenin mesaj ve CPU süresini azalttığıdır.
 - ✱ **Kaynakların bir kısmı tam okunmadı.** K4, K5, K6, K7, K10'un tam metni okunmadı (künyeler doğrulandı); EUR-Lex ve ACM bu ortamdan açılmadı. `sources.rs` her kaynağın *doğrulama* notunu ayrıca taşır.
 

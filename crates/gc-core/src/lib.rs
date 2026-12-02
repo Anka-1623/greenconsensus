@@ -6,6 +6,7 @@
 //! CPU energy read from RAPL counters when the OS allows it.
 
 pub mod city;
+pub mod counterfactual;
 pub mod consensus;
 pub mod ledger;
 pub mod rapl;

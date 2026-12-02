@@ -376,6 +376,33 @@ fn daily(s: &Sim, stamp: &str) -> Result<Vec<u8>, String> {
         &rows,
     );
     p.para("Üretim, tüketim ve şebeke sütunları kWh'tir. Verdi/Aldı: evler arası ve tesislerden gelen paylaşım (teslim edilen enerji).");
+    // paired counterfactual: the same day with community sharing off
+    let sh = gc_core::counterfactual::sharing_impact(s.seed, s.scenarios[s.scenario].id);
+    p.h2("Paylaşımın etkisi (eşleşmiş karşı-senaryo)");
+    p.para(&format!(
+        "Aynı tohum, hava ({}), evler, cihazlar ve seferler; tek fark topluluk paylaşımının kapalı olması (komşuya aktarım ve topluluk bataryası yok, herkes yalnızca şebekeyle alışveriş eder). \
+         Bir simüle gün. Üretim ve yük iki kolda aynıdır.",
+        sh.scenario_name
+    ));
+    let delta = |a: f64, b: f64| format!("{:+}%", ((b / a.max(1e-9) - 1.0) * 100.0).round() as i64);
+    p.table(
+        &[("Gün boyunca", 60.0), ("Paylaşımsız", 40.0), ("Paylaşımlı", 40.0), ("Fark", 30.0)],
+        &[
+            vec!["Şebekeden alınan (kWh)".into(), tr(sh.without.import_kwh, 0), tr(sh.with.import_kwh, 0), delta(sh.without.import_kwh, sh.with.import_kwh)],
+            vec!["Şebekeye verilen (kWh)".into(), tr(sh.without.export_kwh, 0), tr(sh.with.export_kwh, 0), delta(sh.without.export_kwh, sh.with.export_kwh)],
+            vec!["Topluluk içi teslim (kWh)".into(), tr(sh.without.shared_kwh, 0), tr(sh.with.shared_kwh, 0), "—".into()],
+            vec!["Kendine yeterlilik".into(), format!("%{}", tr(sh.without.self_sufficiency_pct, 0)), format!("%{}", tr(sh.with.self_sufficiency_pct, 0)), "—".into()],
+            vec!["Hat ve trafo kaybı (kWh)".into(), tr(sh.without.loss_kwh, 1), tr(sh.with.loss_kwh, 1), delta(sh.without.loss_kwh, sh.with.loss_kwh)],
+            vec!["Zirve şebekeden çekiş (kW)".into(), tr(sh.without.peak_import_kw, 0), tr(sh.with.peak_import_kw, 0), delta(sh.without.peak_import_kw, sh.with.peak_import_kw)],
+        ],
+    );
+    p.para(&format!(
+        "CO₂ ({} g/kWh): alınmayan ithalat sayılırsa {} kg önlenmiş görünür (platformun sayma biçimi); net görünümde (ithalat − ihracat, bataryada kalan enerji düzeltilmiş) fark {} kg. Üretim ve yük aynı olduğundan net fark yalnızca kayıplardır ve paylaşım \
+         kayıpları artırır; yani paylaşımın değeri enerji tasarrufu değil, şebeke ile alışverişi ve zirve çekişi azaltmaktır. Para hesaplanmadı (tarife yok).",
+        tr(sh.grid_factor_g_per_kwh, 1),
+        tr(sh.co2_imports_avoided_kg, 0),
+        tr(sh.co2_net_kg, 1)
+    ));
     p.h2("Trafo ve kayıt defteri");
     let (ok, bad) = s.ledger.verify();
     let tr_kva = (s.import_kw - s.export_kw).abs() / 0.95;

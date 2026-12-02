@@ -110,6 +110,23 @@ async fn risk(State(app): S, Sess(sess): Sess, Query(q): Query<RiskQ>) -> Json<V
     Json(ops::risk(&lock(&sess.sim), &q, &app.reg.limits.ops()))
 }
 
+#[derive(Deserialize)]
+struct ShareQ {
+    scenario: Option<String>,
+}
+
+/// Paired no-sharing counterfactual: two simulated days, computed without holding the session lock.
+async fn sharing_analysis(Sess(sess): Sess, Query(q): Query<ShareQ>) -> Response {
+    let (seed, sc) = {
+        let s = lock(&sess.sim);
+        (s.seed, q.scenario.unwrap_or_else(|| s.scenarios[s.scenario].id.to_string()))
+    };
+    match tokio::task::spawn_blocking(move || ops::sharing_impact(seed, &sc)).await {
+        Ok(v) => Json(v).into_response(),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "hesap başarısız oldu"),
+    }
+}
+
 async fn cons_config(State(app): S, Sess(sess): Sess, Json(c): Json<ConsensusConfig>) -> Response {
     reply(ops::consensus_config(&mut lock(&sess.sim), c, &app.reg.limits.ops()))
 }
@@ -193,6 +210,7 @@ fn build_router(app: Arc<App>, web_dist: &str, cors_origin: Option<&str>) -> Rou
         .route("/api/home/{id}/share", post(share))
         .route("/api/home/{id}/history", get(home_history))
         .route("/api/consensus/risk", get(risk))
+        .route("/api/analysis/sharing", get(sharing_analysis))
         .route("/api/consensus/config", post(cons_config))
         .route("/api/consensus/experiment", get(exp_status).post(exp_start))
         .route("/api/project", get(project))
