@@ -228,6 +228,7 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L4", "varsayım", &[], format!("N = {n} doğrulayıcı simüle edilir; gerçek bir ağ kurulmadı, gerçek elektrik aktarılmadı. Ekipman profilleri seed'li rastgele üretilir.")),
         item("L5", "varsayım", &["K1", "K2"], "CO₂ hesabı bölgeye bağlıdır (AB katsayıları). Yaşam döngüsü salımı toplamlara girmez. Elektrik şebekesi için üretim bazlı ortalama kullanılır, marjinal salım değil."),
         item("L6", "kaynaklı", &["K10", "K9"], "Enerji farkındalıklı doğrulayıcı seçimi ve blockchain tabanlı mikro şebeke pazarları literatürde var; özgünlük iddiası yoktur. Katkı, aynı iş yükünde PBFT ile yan yana ölçülmüş enerji, güvenlik riski ve gecikme ödünleşimidir."),
+        item("L12", "model", &[], "Konsensüsün kendi enerjisi, bu ölçekte yönettiği enerjiye göre ihmal edilebilir: demo boyutunda (100 doğrulayıcı, 15 dk blok) aktif CPU enerjisi günde bir Wh'in çok altındadır, yönetilen enerjinin milyonda biri mertebesindedir ve cihazların boşta çekişi bunun çok üstündedir (Ölçek analizi, Konsensüs ekranı; güç değeri varsayımdır, RAPL yok). Komitenin tasarrufu ancak çok büyük havuz ve yüksek blok hızında görünür olur. Bu yüzden konsensüs tasarrufu bu ürünün değer önerisi değildir; araştırma bileşenidir."),
     ]
 }
 

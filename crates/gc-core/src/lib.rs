@@ -10,6 +10,7 @@ pub mod consensus;
 pub mod ledger;
 pub mod rapl;
 pub mod sim;
+pub mod scale;
 pub mod sources;
 pub mod spec;
 pub mod weather;

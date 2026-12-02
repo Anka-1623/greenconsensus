@@ -463,6 +463,47 @@ fn consensus(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec
             ));
         }
     }
+    if let Some(e) = exp {
+        let sa = gc_core::scale::scale_analysis(e, crate::ops::community_kwh_day(s), s.homes.len());
+        p.h2("Ölçek: konsensüsün enerjisi yönettiği enerjinin neresinde?");
+        p.para(&format!(
+            "Deneyde ölçülen CPU süresinden (bir doğrulama ≈ {} µs) ve kapalı formülden başka havuz boyutlarına ve blok hızlarına ölçeklendi. Enerji = CPU saniyesi × VARSAYILAN çekirdek gücü ({} W düşük güçlü ağ geçidi, {} W dizüstü sınıfı); RAPL olmadığı için güç ölçülmedi. Ağ, bellek ve radyo enerjisi dahil değil. \
+             Yönetilen enerji = simüle topluluğun günlük tüketimi, ev sayısına orantılı.",
+            tr(sa.unit_us, 0),
+            tr(sa.active_w[0], 0),
+            tr(sa.active_w[1], 0)
+        ));
+        let rows: Vec<Vec<String>> = sa
+            .rows
+            .iter()
+            .map(|r| {
+                vec![
+                    r.label.clone(),
+                    format!("{}", r.k),
+                    format!("{} kWh", tr(r.managed_kwh_day, 0)),
+                    format!("{}–{} Wh", tr(r.pbft_wh_day[0], 2), tr(r.pbft_wh_day[1], 2)),
+                    format!("{}–{} Wh", tr(r.green_wh_day[0], 2), tr(r.green_wh_day[1], 2)),
+                    format!("%{}–{}", tr(r.saving_vs_idle_pct[0], 3), tr(r.saving_vs_idle_pct[1], 3)),
+                    format!("%{} / %{}", tr(r.pbft_busy_pct, 2), tr(r.green_busy_pct, 3)),
+                ]
+            })
+            .collect();
+        p.table(&[("Durum", 50.0), ("k", 10.0), ("Yönetilen / gün", 28.0), ("PBFT / gün", 30.0), ("Green / gün", 28.0), ("Tasarruf ÷ boşta çekiş", 28.0), ("Çekirdek meşguliyeti (PBFT / Green)", 34.0)], &rows);
+        let d = &sa.rows[0];
+        let big = sa.rows.last().unwrap();
+        p.para(&format!(
+            "Sonuç: bu demonun boyutunda ({} doğrulayıcı, 15 dk blok) konsensüsün aktif CPU enerjisi yönettiği enerjinin milyonda {}–{}'sı kadardır ve cihazların boşta çekişinin yanında yok sayılır (tasarruf boşta çekişin %{}–{}'ı). Komitenin tasarrufu ancak çok büyük havuz ve yüksek blok hızında görünür olur: {} doğrulayıcı ve saniyede bir blokta PBFT her doğrulayıcının bir çekirdeğinin %{}'ini ister, komite %{}'ini. \
+             Yani konsensüs tasarrufu bu ürünün değer önerisi değildir; değer enerji yönetiminin kendisi ve denetlenebilir kayıttır. Büyük ölçek satırları ölçülmedi, kapalı formülden ölçeklendi.",
+            d.n,
+            tr(d.pbft_ppm_of_managed[0], 2),
+            tr(d.pbft_ppm_of_managed[1], 2),
+            tr(d.saving_vs_idle_pct[0], 4),
+            tr(d.saving_vs_idle_pct[1], 4),
+            big.n,
+            tr(big.pbft_busy_pct, 0),
+            tr(big.green_busy_pct, 2)
+        ));
+    }
     let st = rapl::status();
     if !st.readable {
         p.para(&format!("RAPL ölçümünü açmak için: {} (yeniden başlatınca sıfırlanır).", st.hint));

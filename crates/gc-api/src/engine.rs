@@ -90,6 +90,10 @@ impl Engine {
                 let q = RiskQ { n: query_get(query, "n").and_then(|v| v.parse().ok()), m: query_get(query, "m").and_then(|v| v.parse().ok()) };
                 Reply::json(200, &ops::risk(&self.sim, &q, &lim))
             }
+            ("GET", ["api", "analysis", "scale"]) => match ops::scale(&self.sim, &self.exp) {
+                Ok(v) => Reply::json(200, &v),
+                Err((code, msg)) => Reply::json(code, &json!({ "error": msg })),
+            },
             ("POST", ["api", "consensus", "config"]) => Reply::from(body_of(body).and_then(|c| ops::consensus_config(&mut self.sim, c, &lim))),
             ("GET", ["api", "consensus", "experiment"]) => Reply::json(200, &serde_json::to_value(&self.exp).unwrap_or(Value::Null)),
             ("POST", ["api", "consensus", "experiment"]) => {
@@ -218,6 +222,22 @@ mod tests {
         }
         assert!(peak > 0.9, "evening rush reaches near full traffic, got {peak}");
         assert!(peak > start + 0.2, "and is clearly busier than the early afternoon start ({start})");
+    }
+
+    #[test]
+    fn the_scale_analysis_needs_a_measured_experiment_first() {
+        let mut e = Engine::new();
+        assert_eq!(get(&mut e, "/api/analysis/scale").0, 409, "no experiment yet: nothing measured to scale");
+        // a small pool keeps this test fast: Ed25519 is slow in unoptimised builds
+        post(&mut e, "/api/consensus/config", json!({ "n": 16, "malicious_frac": 0.2, "target_risk": 1e-3, "delay_min_ms": 20.0, "delay_max_ms": 80.0, "txs_per_block": 10 }));
+        let (_, r) = post(&mut e, "/api/consensus/experiment", json!({ "blocks": 4 }));
+        let params: ops::ExpParams = serde_json::from_value(r["params"].clone()).unwrap();
+        e.exp_finish(ops::exp_run(&params, &|_| {}));
+        let (st, v) = get(&mut e, "/api/analysis/scale");
+        assert_eq!(st, 200);
+        assert_eq!(v["rows"].as_array().unwrap().len(), 4);
+        assert!(v["unit_us"].as_f64().unwrap() > 0.0);
+        assert!(v["rows"][0]["managed_kwh_day"].as_f64().unwrap() > 100.0, "the community consumes hundreds of kWh a day");
     }
 
     #[test]

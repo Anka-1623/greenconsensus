@@ -413,3 +413,29 @@ export interface City {
   shift_kw: number
   backlog_kwh: number
 }
+
+/** Scale analysis (GET /api/analysis/scale): the consensus's energy next to the energy it records, scaled up. */
+export interface ScaleAnalysis {
+  unit_us: number
+  active_w: [number, number]
+  idle_w: number
+  rows: {
+    label: string
+    n: number
+    k: number
+    blocks_per_day: number
+    homes: number
+    managed_kwh_day: number
+    pbft_cpu_s_day: number
+    green_cpu_s_day: number
+    pbft_wh_day: [number, number]
+    green_wh_day: [number, number]
+    saving_wh_day: [number, number]
+    pbft_ppm_of_managed: [number, number]
+    idle_wh_day: number
+    saving_vs_idle_pct: [number, number]
+    pbft_busy_pct: number
+    green_busy_pct: number
+  }[]
+  notes: string[]
+}
