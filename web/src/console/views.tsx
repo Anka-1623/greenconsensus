@@ -6,6 +6,7 @@ import { LineChart } from '../ui/LineChart'
 import type { Building, ExpStatus, Pick, Sample, Snapshot, Tx } from '../types'
 import { LOCAL } from '../engine/local'
 import { apiFetch, openReport } from '../session'
+import { BaselinesPanel } from './BaselinesPanel'
 
 const COL = { solar: 'var(--v-solar)', wind: 'var(--v-wind)', green: 'var(--v-green)', grid: 'var(--v-grid)', load: 'var(--v-load)' }
 const hx = (s: Sample[]) => s.map((x) => x.t_abs / 3600)
@@ -395,6 +396,7 @@ export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode })
             <tr><td>Onaylanan blok</td><td>{R ? pct(R.pbft.finalized_pct) : '—'}</td><td>{R ? pct(R.green.finalized_pct) : '—'}</td><td>—</td><td>{R ? <span className="pill meas">sayıldı</span> : <span className="pill wait">deney çalıştırılınca</span>}</td></tr>
           </tbody>
         </table>
+        {R && <BaselinesPanel r={R} />}
         {LOCAL && (
           <div className="note" style={{ marginTop: 8 }}>
             Bu deney <b>bu cihazda, tarayıcıda (WebAssembly)</b> çalışır: aynı Rust kodu, ama sunucudaki yerel ölçümden birkaç kat yavaş (10 blok yaklaşık yarım dakika) ve süreler bu cihazın hızına bağlıdır. Tarayıcıdan RAPL okunamaz, bu yüzden enerji ölçülemez; azalma yüzdesi (dönüşümlü kümelerle eşleştirilmiş) cihazlar arasında karşılaştırılabilir, mutlak ms değerleri değildir.

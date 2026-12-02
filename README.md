@@ -471,6 +471,17 @@ N doğrulayıcının m'si kötü niyetliyse ve k kişilik komite düzgün çekil
 
 *(Model değerleri; N = 100 satırı deneyde sayılan değerle birebir aynıdır. N = 10 ev ölçeğinde komite örneklemenin anlamı yoktur, bu yüzden deney 100 simüle doğrulayıcıyla yapılır.)*
 
+#### Referans ne kadar adil? (sertifika doğrulaması ve doğrusal BFT)
+
+PBFT referansı mesajı n² ile büyür; bu yüzden **her** küçük komite ona karşı kazanır. İki düzeltmeyle daha adil bir karşılaştırma yapılır (`gc-core/src/linear.rs`, aynı deneyde, aynı eşleşmiş kümelerde, gerçek Ed25519):
+
+1. **Sertifika doğrulaması.** Komite dışındaki n − k düğüm bloğu kabul etmeden önce onay sertifikasını doğrular. Ed25519 imzaları toplanamadığı için bu q imzadır (düğüm başına). Ana tabloda bu iş yoktu. Ölçülen: ≈ 1 250 doğrulama, ≈ 44 ms/blok (yerelde). **CPU azalması −%62'den −%53'e düşer** (komite içi −%62,3 ± 1,8 → sertifika dahil −%52,6 ± 1,5). Yani önceki başlık sayı iyimserdi.
+2. **Doğrusal (lider-merkezli) BFT, HotStuff tarzı.** Oylar liderde toplanır, lider sertifikayı herkese yayar (3 aşama). Blok başına **≈ 633 mesaj** (PBFT 15 939, Green ≈ 6 040): **mesajda Green'den ≈ 10 kat az**. Ama Ed25519 sertifikası q imza olduğundan her replika q imzayı doğrular: ölçülen CPU **PBFT'den ≈ %26 fazla** (570 ms'ye karşı 453 ms), gecikme 3 oy aşaması yüzünden ≈ 420 ms (PBFT 210, Green 259).
+
+Toplu imza (BLS, eşik imza) olsaydı replika başına tek bir toplu doğrulama gerekirdi. Bu çalışmada böyle bir kütüphane yok; pairing maliyeti **ölçülmedi**, bu yüzden bir **model**: toplu doğrulama = Ed25519'un 10 / 20 / 30 katı varsayımıyla doğrusal protokolün doğrulama işi 2 400 / 4 800 / 7 200 Ed25519-eşdeğeri, yani Green'e (≈ 6 060) göre **−%60 / −%21 / +%19**. Sonuç faktöre bağlıdır; doğruyu bilmek için gerçek bir BLS ölçümü gerekir.
+
+**Dürüst sonuç:** komite fikrinin avantajı *klasik n² PBFT* referansına göredir. Modern bir doğrusal protokole göre mesajda geridedir, CPU'da imza şemasına bağlıdır. Komite örnekleme ile doğrusal protokol ortogonaldir (ikisi birleştirilebilir), ama bu ölçülmedi. Bu bulgu Vaat V8 ve sınır L9 olarak arayüzde yazılıdır. Lider payı da burada önemlidir: doğrusal protokolde lider işin ≈ %1,5'ini (toplu imzada 1/h) yapar; yani bir lider-seçme kuralı (ör. enerji farkındalıklı) burada Green'dekinden çok daha fazla iş kaydırabilir.
+
 ### 6.3 Ödünleşim: güvenlik
 
 ![Saldırgan sayısı arttıkça komitenin ele geçirilme olasılığı](docs/img/guvenlik-odunlesimi.svg)

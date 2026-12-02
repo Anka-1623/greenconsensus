@@ -8,6 +8,7 @@
 pub mod city;
 pub mod consensus;
 pub mod ledger;
+pub mod linear;
 pub mod rapl;
 pub mod sim;
 pub mod sources;

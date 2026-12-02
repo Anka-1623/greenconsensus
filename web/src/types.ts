@@ -324,6 +324,27 @@ export interface Project {
   references: Reference[]
 }
 
+/** Fairer references (see crates/gc-core/src/linear.rs): Green's certificate checks and a linear HotStuff-style BFT. */
+export interface Baselines {
+  cert_verifications_per_block: number
+  cert_cpu_ms_per_block: number
+  green_with_cert_cpu_ms_per_block: number
+  green_with_cert_verifications_per_block: number
+  green_with_cert_reduction_pct: Stat | null
+  linear: {
+    blocks: number
+    messages_per_block: number
+    verifications_per_block: number
+    leader_share_pct: number
+    latency_ms_mean: number | null
+    latency_ms_p95: number | null
+    finalized_pct: number
+    cpu_ms_per_block: number
+  }
+  linear_cpu_vs_pbft_pct: Stat | null
+  aggregate: { units: number; verification_units: number; leader_share_pct: number; vs_green_pct: number; vs_pbft_pct: number }[]
+}
+
 export interface ExpStatus {
   running: boolean
   progress: number
@@ -342,6 +363,7 @@ export interface ExpStatus {
     pbft: ModeStats
     green: ModeStats
     cpu_reduction_pct: Stat | null
+    baselines: Baselines
     energy_reduction_pct: Stat | null
     note: string
   } | null

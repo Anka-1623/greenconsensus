@@ -452,6 +452,42 @@ fn consensus(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec
             let c1 = format!("PBFT (n={})", e.n);
             let c2 = format!("GreenConsensus (k={})", e.k);
             p.table(&[("Metrik", 70.0), (&c1, 58.0), (&c2, 58.0)], &rows);
+            let b = &e.baselines;
+            let l = &b.linear;
+            p.h2("Daha adil referanslar: sertifika doğrulaması ve doğrusal BFT");
+            p.para(
+                "PBFT referansı mesajı n² ile büyür; bu yüzden her küçük komite ona karşı kazanır. İki düzeltme: (1) komite dışındaki düğümler bloğu kabul etmeden önce onay sertifikasını (q Ed25519 imzası) \
+                 doğrular, bu iş ana tabloda yoktu; (2) lider üzerinden oy toplayan doğrusal bir BFT (HotStuff tarzı, 3 aşama, gerçek Ed25519, dürüst lider) referans olarak eklendi."
+            );
+            let red = |a: f64, x: f64| format!("{}%{}", if x <= a { "−" } else { "+" }, tr(((1.0 - x / a) * 100.0).abs(), 0));
+            p.table(
+                &[("Blok başına", 50.0), ("PBFT", 34.0), ("Green (komite içi)", 38.0), ("Green + sertifika", 38.0), ("Doğrusal BFT", 34.0)],
+                &[
+                    vec!["Mesaj".into(), tr(e.pbft.messages_per_block, 0), tr(e.green.messages_per_block, 0), tr(e.green.messages_per_block, 0), tr(l.messages_per_block, 0)],
+                    vec!["İmza doğrulama".into(), tr(e.pbft.verifications_per_block, 0), tr(e.green.verifications_per_block, 0), tr(b.green_with_cert_verifications_per_block, 0), tr(l.verifications_per_block, 0)],
+                    vec![
+                        "CPU süresi (ms)".into(),
+                        tr(e.pbft.cpu_ms_per_block, 1),
+                        format!("{} ({})", tr(e.green.cpu_ms_per_block, 1), red(e.pbft.cpu_ms_per_block, e.green.cpu_ms_per_block)),
+                        format!("{} ({})", tr(b.green_with_cert_cpu_ms_per_block, 1), red(e.pbft.cpu_ms_per_block, b.green_with_cert_cpu_ms_per_block)),
+                        format!("{} ({})", tr(l.cpu_ms_per_block, 1), red(e.pbft.cpu_ms_per_block, l.cpu_ms_per_block)),
+                    ],
+                    vec!["Gecikme (ort., ms)".into(), tr(e.pbft.latency_ms_mean, 0), tr(e.green.latency_ms_mean, 0), tr(e.green.latency_ms_mean, 0), tr(l.latency_ms_mean, 0)],
+                ],
+            );
+            let rows: Vec<Vec<String>> = b
+                .aggregate
+                .iter()
+                .map(|a| vec![format!("{}× Ed25519", tr(a.units, 0)), tr(a.verification_units, 0), format!("{:+}%", a.vs_green_pct.round() as i64), format!("{:+}%", a.vs_pbft_pct.round() as i64), format!("%{}", tr(a.leader_share_pct, 2))])
+                .collect();
+            p.para("Toplu imza (BLS) modeli: pairing maliyeti ölçülmedi, Ed25519'un 10–30 katı bir VARSAYIMDIR. Sonuç bu faktöre bağlıdır.");
+            p.table(&[("Toplu doğrulama maliyeti", 52.0), ("Doğrulama (Ed25519 eşdeğeri)", 52.0), ("Green'e göre", 30.0), ("PBFT'ye göre", 30.0), ("Lider payı", 24.0)], &rows);
+            p.para(&format!(
+                "Sonuç: sertifika doğrulaması dahil Green CPU azalması {}; mesajda doğrusal protokol Green'den ≈ {} kat azdır. Green'in avantajı klasik PBFT referansına göredir; \
+                 komite fikri doğrusal bir protokolle birleştirilebilir (ölçülmedi).",
+                b.green_with_cert_reduction_pct.as_ref().map(|c| format!("−%{} ± {}", tr(c.mean, 1), tr(c.ci95, 1))).unwrap_or_else(|| "ölçülemedi".into()),
+                tr(e.green.messages_per_block / l.messages_per_block.max(1.0), 0)
+            ));
             p.para(&format!(
                 "{} blok, blok başına {} işlem, imza: {}. RAPL: {}{}. {}",
                 e.blocks,

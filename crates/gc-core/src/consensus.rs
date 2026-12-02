@@ -58,6 +58,10 @@ pub struct RoundResult {
     pub latency_ms: f64,
     pub finalized: bool,
     pub malicious_in_committee: usize,
+    /// Green only: signature checks the nodes OUTSIDE the committee spend verifying the commit certificate (q signatures each,
+    /// Ed25519 signatures cannot be aggregated), and the CPU time of that work. Not included in `cpu_ms` / `verifications`.
+    pub cert_verifications: u64,
+    pub cert_cpu_ms: f64,
     pub cpu_ms: f64,
 }
 
@@ -66,8 +70,8 @@ pub struct Pool {
     pub validators: Vec<Validator>,
     pub m: usize,
     pub k: usize,
-    keys: Vec<SigningKey>,
-    vkeys: Vec<VerifyingKey>,
+    pub(crate) keys: Vec<SigningKey>,
+    pub(crate) vkeys: Vec<VerifyingKey>,
 }
 
 fn ln_fact_table(n: usize) -> Vec<f64> {
@@ -101,7 +105,7 @@ pub fn k_for_target(n: usize, m: usize, target: f64) -> usize {
     (4..=n).find(|&k| p_fail(n, m, k) <= target).unwrap_or(n)
 }
 
-fn vote_msg(phase: u8, block: &[u8; 32], v: u16) -> [u8; 35] {
+pub(crate) fn vote_msg(phase: u8, block: &[u8; 32], v: u16) -> [u8; 35] {
     let mut m = [0u8; 35];
     m[0] = phase;
     m[1..33].copy_from_slice(block);
@@ -109,7 +113,7 @@ fn vote_msg(phase: u8, block: &[u8; 32], v: u16) -> [u8; 35] {
     m
 }
 
-fn qth(mut v: Vec<f64>, q: usize) -> f64 {
+pub(crate) fn qth(mut v: Vec<f64>, q: usize) -> f64 {
     if v.len() < q || q == 0 {
         return f64::INFINITY;
     }
@@ -175,6 +179,7 @@ impl Pool {
         let t0 = Instant::now();
         let mut acc = 0u8;
         let mut verifications = 0u64;
+        let mut commit_sigs: Vec<(u16, Signature)> = vec![];
         for phase in 1..=2u8 {
             if sign {
                 let sigs: Vec<(u16, Signature)> = honest.iter().map(|&v| (v, self.keys[v as usize].sign(&vote_msg(phase, block, v)))).collect();
@@ -186,6 +191,7 @@ impl Pool {
                         }
                     }
                 }
+                commit_sigs = sigs;
             } else {
                 for &rcv in &honest {
                     for &snd in &honest {
@@ -199,6 +205,24 @@ impl Pool {
         }
         std::hint::black_box(acc);
         let cpu_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+        // Green: every honest node outside the committee must check the certificate before it accepts the block, q Ed25519
+        // signatures each. Timed separately so both views are reported: committee work only, and with the certificate checks.
+        let (mut cert_verifications, mut cert_cpu_ms) = (0u64, 0.0);
+        if mode == Mode::Green && sign {
+            let inside: std::collections::HashSet<u16> = parts.iter().copied().collect();
+            let outside_honest = (0..n as u16).filter(|v| !inside.contains(v) && !self.validators[*v as usize].malicious).count();
+            let t1 = Instant::now();
+            let mut acc2 = 0u8;
+            for _ in 0..outside_honest {
+                for (snd, sig) in commit_sigs.iter().take(q) {
+                    acc2 ^= self.vkeys[*snd as usize].verify(&vote_msg(2, block, *snd), sig).is_ok() as u8;
+                    cert_verifications += 1;
+                }
+            }
+            std::hint::black_box(acc2);
+            cert_cpu_ms = t1.elapsed().as_secs_f64() * 1000.0;
+        }
 
         // --- messages: pre-prepare + prepare + commit (+ certificate to non-members for Green)
         let mut messages = (k - 1) as u64 + 2 * (h * (k - 1)) as u64;
@@ -236,6 +260,8 @@ impl Pool {
             latency_ms: if finalized { lat } else { f64::INFINITY },
             finalized,
             malicious_in_committee: k - h,
+            cert_verifications,
+            cert_cpu_ms,
             cpu_ms,
         }
     }
@@ -295,6 +321,8 @@ pub struct ExperimentResult {
     pub green: ModeStats,
     /// Paired per-chunk reduction of CPU time, GreenConsensus vs PBFT (percent, positive = less work).
     pub cpu_reduction_pct: Option<Stat>,
+    /// Fairer references: the certificate checks of Green and a linear (HotStuff-style) BFT (see `linear.rs`).
+    pub baselines: crate::linear::Baselines,
     /// Same for RAPL package energy; `None` when RAPL could not be read.
     pub energy_reduction_pct: Option<Stat>,
     pub note: String,
@@ -308,11 +336,13 @@ struct Acc {
     cpu: f64,
     wall: f64,
     uj: u64,
+    cert: f64,
+    cert_ver: u64,
 }
 
 impl Acc {
     fn new() -> Self {
-        Acc { msgs: 0, ver: 0, lat: vec![], fin: 0, cpu: 0.0, wall: 0.0, uj: 0 }
+        Acc { msgs: 0, ver: 0, lat: vec![], fin: 0, cpu: 0.0, wall: 0.0, uj: 0, cert: 0.0, cert_ver: 0 }
     }
     fn stats(mut self, mode: Mode, k: usize, blocks: usize, rapl_ok: bool, idle_w: Option<f64>) -> ModeStats {
         let b = blocks as f64;
@@ -372,15 +402,20 @@ pub fn run_experiment(pool: &Pool, blocks: usize, seed: u64, progress: &dyn Fn(f
     let mut b = 0usize;
     let mut flip = false;
     let (mut cpu_red, mut en_red) = (Vec::<f64>::new(), Vec::<f64>::new());
+    // fairer references: Green with the certificate checks, and one linear-BFT block per chunk
+    let (mut cert_red, mut hs_red) = (Vec::<f64>::new(), Vec::<f64>::new());
+    let mut hs = Acc::new();
+    let (mut hs_leader_ver, mut hs_blocks) = (0u64, 0usize);
     while b < blocks {
         let end = (b + chunk).min(blocks);
         let order = if flip { [Mode::Green, Mode::Pbft] } else { [Mode::Pbft, Mode::Green] };
         flip = !flip;
         let mut chunk = [(0.0f64, None::<f64>); 2];
+        let mut chunk_cert = 0.0f64;
         for mode in order {
             let idx = if mode == Mode::Pbft { 0 } else { 1 };
             let a = &mut acc[idx];
-            let (cpu0, uj0) = (a.cpu, a.uj);
+            let (cpu0, uj0, cert0) = (a.cpu, a.uj, a.cert);
             let e0 = rapl::read_uj();
             let t0 = Instant::now();
             for i in b..end {
@@ -390,6 +425,8 @@ pub fn run_experiment(pool: &Pool, blocks: usize, seed: u64, progress: &dyn Fn(f
                 a.lat.push(r.latency_ms);
                 a.fin += r.finalized as usize;
                 a.cpu += r.cpu_ms;
+                a.cert += r.cert_cpu_ms;
+                a.cert_ver += r.cert_verifications;
             }
             a.wall += t0.elapsed().as_secs_f64();
             let mut e_chunk = None;
@@ -398,11 +435,32 @@ pub fn run_experiment(pool: &Pool, blocks: usize, seed: u64, progress: &dyn Fn(f
                 e_chunk = Some((a.uj - uj0) as f64);
             }
             chunk[idx] = (a.cpu - cpu0, e_chunk);
+            if idx == 1 {
+                chunk_cert = a.cert - cert0;
+            }
             done += end - b;
             progress(done as f64 / (2 * blocks) as f64);
         }
+        // linear reference: one block per chunk (it costs as much as PBFT), compared per block
+        {
+            let t0 = Instant::now();
+            let r = pool.run_linear_round(&payload(b), &mut rng, true);
+            hs.wall += t0.elapsed().as_secs_f64();
+            hs.msgs += r.messages;
+            hs.ver += r.verifications;
+            hs.lat.push(r.latency_ms);
+            hs.fin += r.finalized as usize;
+            hs.cpu += r.cpu_ms;
+            hs_leader_ver += r.leader_verifications;
+            hs_blocks += 1;
+            let per_pbft_block = chunk[0].0 / (end - b) as f64;
+            if per_pbft_block > 0.0 {
+                hs_red.push((1.0 - r.cpu_ms / per_pbft_block) * 100.0);
+            }
+        }
         if chunk[0].0 > 0.0 {
             cpu_red.push((1.0 - chunk[1].0 / chunk[0].0) * 100.0);
+            cert_red.push((1.0 - (chunk[1].0 + chunk_cert) / chunk[0].0) * 100.0);
         }
         if let (Some(p), Some(g)) = (chunk[0].1, chunk[1].1) {
             if p > 0.0 {
@@ -413,6 +471,31 @@ pub fn run_experiment(pool: &Pool, blocks: usize, seed: u64, progress: &dyn Fn(f
     }
     let [ap, ag] = acc;
     let n = pool.cfg.n;
+    let bf = blocks as f64;
+    let hb = hs_blocks.max(1) as f64;
+    let hs_ver_per_block = hs.ver as f64 / hb;
+    let hs_leader_share = if hs.ver > 0 { hs_leader_ver as f64 / hs.ver as f64 * 100.0 } else { 0.0 };
+    let hs_stats = hs.stats(Mode::Pbft, n, hs_blocks.max(1), false, None);
+    let green_ver_with_cert = ag.ver as f64 / bf + ag.cert_ver as f64 / bf;
+    let baselines = crate::linear::Baselines {
+        cert_verifications_per_block: ag.cert_ver as f64 / bf,
+        cert_cpu_ms_per_block: ag.cert / bf,
+        green_with_cert_cpu_ms_per_block: (ag.cpu + ag.cert) / bf,
+        green_with_cert_verifications_per_block: green_ver_with_cert,
+        green_with_cert_reduction_pct: stat(&cert_red),
+        linear: crate::linear::LinearStats {
+            blocks: hs_blocks,
+            messages_per_block: hs_stats.messages_per_block,
+            verifications_per_block: hs_ver_per_block,
+            leader_share_pct: hs_leader_share,
+            latency_ms_mean: hs_stats.latency_ms_mean,
+            latency_ms_p95: hs_stats.latency_ms_p95,
+            finalized_pct: hs_stats.finalized_pct,
+            cpu_ms_per_block: hs_stats.cpu_ms_per_block,
+        },
+        linear_cpu_vs_pbft_pct: stat(&hs_red),
+        aggregate: crate::linear::aggregate_model(n, pool.m, green_ver_with_cert, ap.ver as f64 / bf),
+    };
     ExperimentResult {
         blocks,
         txs_per_block: pool.cfg.txs_per_block,
@@ -426,6 +509,7 @@ pub fn run_experiment(pool: &Pool, blocks: usize, seed: u64, progress: &dyn Fn(f
         pbft: ap.stats(Mode::Pbft, n, blocks, rapl_ok, idle_w),
         green: ag.stats(Mode::Green, pool.k, blocks, rapl_ok, idle_w),
         cpu_reduction_pct: stat(&cpu_red),
+        baselines,
         energy_reduction_pct: stat(&en_red),
         note: "Tek makinede ölçüldü; ağ gecikmesi simüle (düzgün dağılım). Gerçek dağıtık ağı temsil etmez.".into(),
     }
