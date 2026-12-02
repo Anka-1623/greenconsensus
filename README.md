@@ -439,7 +439,7 @@ flowchart TD
 | Onaylayan | tüm N doğrulayıcı | stake ağırlıklı rastgele **k** kişilik komite |
 | Mesaj/blok | N² ile büyür (hazırlık ve onay aşamalarında herkes herkese) | k² ile büyür + (N − k) sertifika mesajı |
 | Güvenlik koşulu | kötü niyetli < N/3 (deterministik) | komitede ≥ ⌈k/3⌉ saldırgan çıkma olasılığı ≤ hedef (**hesaplanır**) |
-| Lider | blok hash'inden | komite içinde, güneş fazlası en yüksek evdeki dürüst üye |
+| Lider | blok hash'inden | komite içinde, güneş fazlası en yüksek evdeki dürüst üye (etkisi [6.5](#65-enerji-farkındalıklı-lider-seçimi-tek-başına-ne-katıyor)'te ölçüldü: toplam enerjiyi azaltmaz) |
 
 ```mermaid
 sequenceDiagram
@@ -503,6 +503,18 @@ RAPL'ı açmak (yeniden başlatmada sıfırlanır):
 ```bash
 sudo chmod a+r /sys/class/powercap/intel-rapl:0/energy_uj
 ```
+
+### 6.5 Enerji farkındalıklı lider seçimi tek başına ne katıyor?
+
+Araştırma sorusu *enerji farkındalıklı* bir mekanizmayı sorar, ama deneydeki azalma (mesaj ve CPU ≈ −%62) komite boyutundan gelir ve bu bilinen bir fikirdir. Enerji farkındalığının kendi payını ayırmak için aynı komiteler üzerinde iki lider kuralı yan yana ölçülür: **enerji farkındalıklı** (güneş fazlası en yüksek evdeki dürüst üye) ve **hash'ten rastgele** dürüst üye. İkisi de yalnızca komite içinden seçer, yani güvenlik aynıdır (karar 3).
+
+- **Gerçek güneş fazlası:** deney, canlı simülasyonla aynı tohum ve senaryoda bir gün simüle eden bir ikiz çalıştırır (`gc-core/src/surplus.rs`, 48 yarım saatlik okuma, 20 ev). Deney bloğu `i`, günün `i/blok` anında koşulur; böylece hem gündüz hem gece kapsanır (eskiden sıfır vektörü veriliyordu).
+- **Lider görevi gerçek iştir:** lider öneriyi imzalar, ilk q commit imzasından onay sertifikasını toplayıp özetini imzalar (Ed25519 + SHA-256). Bu iş ölçülen CPU süresine dahildir. Tek bir işlem tarayıcının zaman çözünürlüğünde (≈ 0,1–1 ms) ölçülemeyeceğinden birim maliyetler (imza, doğrulama, özet) birkaç yüz işlemin ortalamasıyla kalibre edilir.
+- **Kararlı sayı için 480 sentetik blok:** komite ve lider seçimi kriptosuz olduğundan, kural karşılaştırması deney blok sayısından bağımsız olarak bir simüle gün boyunca 480 komite üzerinde yapılır.
+
+**Bulgu (ölçüldü, bu makinede, açık gün, N = 100):** gündüz, güneş fazlası olan bloklarda enerji farkındalıklı lider **%100** oranında fazlası olan evde çalışır; rastgele lider yaklaşık **%26–44**. Ama lider görevi bir Green bloğunun CPU işinin yalnızca **%0,02**'sidir (≈ 40 µs / 190 ms), yani kuralın güneş fazlasına kaydırabildiği iş toplamın **≈ 0,004 yüzde puanıdır**. **Enerji farkındalıklı lider seçimi bu tasarımda toplam enerjiyi azaltmaz;** etkisi yalnızca liderin iş payı kadar olabilir. Bu, README'deki eski ✱ notunu kapatır: iddia artık kanıtsız değil, **ölçülmüş ve olumsuz** (ihmal edilebilir).
+
+**Ne yapmalı:** enerji farkındalığının anlamlı olması için görev planlamasının daha büyük bir iş payı taşıması gerekir: liderin tüm oyları toplayıp doğruladığı doğrusal bir protokol (HotStuff tarzı) ya da blokların güneş fazlası saatlerine zamanlanması. İkisi de bu çalışmada ölçülmedi; ilki için doğrusal referans ayrı bir PR'da (bkz. yol haritası).
 
 ---
 
@@ -596,7 +608,7 @@ Arayüzdeki **Sınırlar** listesi (L1–L6) ile tutarlıdır; ek olarak kod oku
 - **L4 — Simülasyon.** N = 100 doğrulayıcı simüle edilir; gerçek ağ kurulmadı, gerçek elektrik aktarılmadı.
 - **L5 — CO₂ bölgeye bağlıdır.** AB katsayıları; üretim bazlı ortalama (marjinal salım değil); yaşam döngüsü toplamlara girmez.
 - **L6 — Özgünlük iddiası yok.** Enerji farkındalıklı doğrulayıcı seçimi ve blockchain mikro şebeke pazarları literatürde var [K9, K10].
-- ✱ **Deneyde "güneş fazlasına göre lider" ölçülmüyor.** `run_experiment` lider seçimine güneş fazlası olarak sıfır vektörü verir; yani ölçülen azalma **komite boyutundan** (uyarlanabilir k) gelir. Sorudaki *enerji farkındalıklı* bileşen (lider = güneş fazlası en yüksek ev) yalnızca canlı zincirde çalışır ve enerjiye etkisi ayrıca ölçülmemiştir. Dolayısıyla "enerji farkındalıklı seçim enerjiyi azaltır" iddiası bugün **kanıtsızdır**; kanıtlanan, komite küçültmenin mesaj ve CPU süresini azalttığıdır.
+- ✱ **Enerji farkındalıklı lider seçimi toplam enerjiyi azaltmaz (ölçüldü, L7).** Deney artık gerçek güneş fazlası kullanır ve iki lider kuralını aynı komitelerde karşılaştırır ([6.5](#65-enerji-farkındalıklı-lider-seçimi-tek-başına-ne-katıyor)): kural görevi gündüz güneş fazlası olan eve kaydırır ama lider görevi bloğun CPU işinin ≈ %0,02'sidir. Ölçülen azalma komite boyutundan gelir, ki bu bilinen bir fikirdir.
 - ✱ **Kaynakların bir kısmı tam okunmadı.** K4, K5, K6, K7, K10'un tam metni okunmadı (künyeler doğrulandı); EUR-Lex ve ACM bu ortamdan açılmadı. `sources.rs` her kaynağın *doğrulama* notunu ayrıca taşır.
 
 **Tarayıcı kipi (Vercel) için bilinen noktalar:**
@@ -745,7 +757,7 @@ cargo test --workspace      # gc-core: 4 · gc-api: 5 · gc-server: 6
 - [ ] `.wasm` boyutunu küçültmek (`wasm-opt`, yazı tipi alt kümeleme) ve yerelde `docker build` ile imajı doğrulamak.
 - [ ] **Anlık görüntüyü küçült** — değişmeyen `ledger`/`events`/`spec` alanlarını her karede göndermemek (ek ≈ %20–30 tasarruf).
 - [ ] **RAPL ölçümü** — okuma izni verilip deney yeniden çalıştırılınca V4 satırı ve genel cevap kanıta göre güncellenir.
-- [ ] **Lider seçiminin enerji etkisini ölç** — deneye gerçek güneş fazlası vektörü verip "enerji farkındalıklı" bileşenin tek başına etkisini ayrı raporla; sınırlara ekle.
+- [x] **Lider seçiminin enerji etkisini ölç** — gerçek güneş fazlasıyla ablasyon yapıldı ([6.5](#65-enerji-farkındalıklı-lider-seçimi-tek-başına-ne-katıyor)); etki ihmal edilebilir çıktı. Sıradaki: lider-merkezli doğrusal protokolde (HotStuff tarzı) aynı ölçüm.
 - [ ] **"Gece tarifesi" araçları** 00:00'da aynı anda şarja başlıyor (~130 kW tepe); şarjları zamana yay.
 - [ ] Otomatik arayüz testleri (Playwright) ve motor için daha fazla birim test (tahsis dengesi, ledger doğrulaması, deney istatistiği).
 - [ ] Kaynakların tam metin doğrulaması (K4–K7, K10).

@@ -324,6 +324,20 @@ export interface Project {
   references: Reference[]
 }
 
+/** What the energy-aware leader rule contributes on top of the committee (measured on the same committees, random leader as baseline). */
+export interface LeaderAblation {
+  blocks: number
+  surplus_blocks: number
+  aware_on_surplus_pct: number
+  random_on_surplus_pct: number
+  aware_on_surplus_day_pct: number | null
+  random_on_surplus_day_pct: number | null
+  unit: { sign_us: number; verify_us: number; hash_us: number }
+  leader_duty_us: number
+  leader_share_pct: number
+  work_shift_pp: number
+}
+
 export interface ExpStatus {
   running: boolean
   progress: number
@@ -343,6 +357,7 @@ export interface ExpStatus {
     green: ModeStats
     cpu_reduction_pct: Stat | null
     energy_reduction_pct: Stat | null
+    leader: LeaderAblation
     note: string
   } | null
 }

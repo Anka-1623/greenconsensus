@@ -12,6 +12,7 @@ pub mod rapl;
 pub mod sim;
 pub mod sources;
 pub mod spec;
+pub mod surplus;
 pub mod weather;
 
 pub use sim::Sim;
