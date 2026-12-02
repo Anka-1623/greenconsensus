@@ -90,6 +90,7 @@ impl Engine {
                 let q = RiskQ { n: query_get(query, "n").and_then(|v| v.parse().ok()), m: query_get(query, "m").and_then(|v| v.parse().ok()) };
                 Reply::json(200, &ops::risk(&self.sim, &q, &lim))
             }
+            ("GET", ["api", "analysis", "validation"]) => Reply::json(200, &ops::validation(self.sim.seed)),
             ("POST", ["api", "consensus", "config"]) => Reply::from(body_of(body).and_then(|c| ops::consensus_config(&mut self.sim, c, &lim))),
             ("GET", ["api", "consensus", "experiment"]) => Reply::json(200, &serde_json::to_value(&self.exp).unwrap_or(Value::Null)),
             ("POST", ["api", "consensus", "experiment"]) => {
@@ -218,6 +219,17 @@ mod tests {
         }
         assert!(peak > 0.9, "evening rush reaches near full traffic, got {peak}");
         assert!(peak > start + 0.2, "and is clearly busier than the early afternoon start ({start})");
+    }
+
+    #[test]
+    fn the_real_data_validation_is_served_with_its_gaps() {
+        let mut e = Engine::new();
+        let (st, v) = get(&mut e, "/api/analysis/validation");
+        assert_eq!(st, 200);
+        assert!(v["real"]["days"].as_u64().unwrap() >= 180);
+        assert_eq!(v["scenarios"].as_array().unwrap().len(), 4);
+        let f = v["findings"].as_array().unwrap();
+        assert!(f.iter().any(|x| x["id"] == "D5" && x["status"] == "unvalidated"));
     }
 
     #[test]

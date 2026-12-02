@@ -118,6 +118,13 @@ pub const REFERENCES: &[Reference] = &[
         used: "Enerji farkındalıklı doğrulayıcı seçimi akıllı şebeke bağlamında önceden önerilmiş (yazarlar doğrulayıcı enerjisinde %18 düşüş bildiriyor; yazar iddiası, doğrulamadık). Bu yüzden özgünlük iddiası yapılmaz.",
         checked: "Yalnızca arama sonucu özeti görüldü; tam metin okunmadı.",
     },
+    Reference {
+        id: "K11",
+        cite: "European Commission, Joint Research Centre. PVGIS 5.2: hourly PV power, air temperature and 10 m wind (seriescalc), radiation database SARAH2, meteorology ERA5. Ankara (39,93 N, 32,86 E), 2015-2020.",
+        url: "https://re.jrc.ec.europa.eu/pvg_tools/en/",
+        used: "Simüle PV üretimini, sıcaklığı ve rüzgârı gerçek veriyle karşılaştırmak (Doğrulama paneli, data/pvgis-ankara-summary.json): 1 kWp, 30° eğim, güney, %14 kayıp; 12 Kasım - 12 Aralık, 186 gün.",
+        checked: "API yanıtı bu çalışmada alındı (2 Aralık 2026) ve türetilmiş özet olarak kaydedildi (scripts/fetch_pvgis.py); ham saatlik seri depoda yok. Veri lisansı ve atıf koşulları tam okunmadı.",
+    },
 ];
 
 pub fn reference(id: &str) -> Option<&'static Reference> {
@@ -219,6 +226,20 @@ pub fn emission_note() -> String {
     ))
 }
 
+/// What the comparison with real data found, in one sentence each (numbers from [`crate::validation`]).
+fn validation_limit(s: &Sim) -> String {
+    let v = crate::validation::validate(s.seed);
+    let c = v.scenarios.iter().find(|r| r.id == "clear");
+    let (p, r) = (&v.clear_profile, &v.real);
+    let wind = c.map(|c| format!("rüzgâr senaryoları ortalama {:.1} m/s varsayar (açık gün kapasite faktörü %{:.0}), gerçek ERA5 10 m rüzgârıyla aynı türbin eğrisinde %{:.1}: rüzgâr üretimi kat kat fazladır", c.wind_mean_ms, c.wind_cf * 100.0, r.wind_cf_115 * 100.0)).unwrap_or_default();
+    let temp = c.map(|c| format!("açık/bulutlu senaryolar gerçek Kasım ortalamasından ({:.1} °C) {:.0} K kadar sıcaktır", r.t_mean_c, c.t_mean_c - r.t_mean_c)).unwrap_or_default();
+    format!(
+        "Gerçek veriyle doğrulama (PVGIS, Ankara, 12 Kasım - 12 Aralık 2015-2020; Doğrulama paneli): PV iyi uyuyor (açık gün verimi gerçekteki en açık günlere göre {:+.0}%, saatlik profil korelasyonu {:.3}); {temp}; {wind}. Ev ve bina yük profilleri doğrulanmadı (veri bulunamadı). Model bu karşılaştırmaya göre ayarlanmadı.",
+        (p.yield_sim / p.yield_real - 1.0) * 100.0,
+        p.corr
+    )
+}
+
 pub fn limits(s: &Sim) -> Vec<Item> {
     let n = s.pool.cfg.n;
     vec![
@@ -228,6 +249,7 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L4", "varsayım", &[], format!("N = {n} doğrulayıcı simüle edilir; gerçek bir ağ kurulmadı, gerçek elektrik aktarılmadı. Ekipman profilleri seed'li rastgele üretilir.")),
         item("L5", "varsayım", &["K1", "K2"], "CO₂ hesabı bölgeye bağlıdır (AB katsayıları). Yaşam döngüsü salımı toplamlara girmez. Elektrik şebekesi için üretim bazlı ortalama kullanılır, marjinal salım değil."),
         item("L6", "kaynaklı", &["K10", "K9"], "Enerji farkındalıklı doğrulayıcı seçimi ve blockchain tabanlı mikro şebeke pazarları literatürde var; özgünlük iddiası yoktur. Katkı, aynı iş yükünde PBFT ile yan yana ölçülmüş enerji, güvenlik riski ve gecikme ödünleşimidir."),
+        item("L11", "hesaplandı", &["K11"], validation_limit(s)),
     ]
 }
 

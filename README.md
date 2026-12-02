@@ -428,6 +428,20 @@ flowchart TD
 
 **Sınırlar (dürüstlük):** bu bir **görsel modeldir** ve yoğunluk eğrisi bir **varsayımdır**, gerçek trafik verisiyle doğrulanmadı. **Enerji hesabına hiç girmez** (yük, üretim, CO₂ aynı kalır; elektrikli araç şarjı trafikten türetilmez). Basitleştirmeler: şerit değiştirme ve sollama yok, yaya yok, yeşil dalga yok, sola dönüşte yol verme basit bir kuraldır, ışık süreleri keyfidir. En çok 46 araç (telefonda 22); gerçek bir telefon GPU'sunda başarım ölçülmedi.
 
+### 5.5 Gerçek veriyle doğrulama (PVGIS)
+
+Simülasyon modellerden kurulu (açık gökyüzü ışınımı, bulut çarpanı, PV verimi, rüzgâr güç eğrisi); hiçbiri ölçüme uydurulmadı. `gc-core/src/validation.rs` onu **PVGIS** ile (AB Ortak Araştırma Merkezi; uydu ışınımı SARAH2, meteoroloji ERA5) karşılaştırır: Ankara, 12 Kasım – 12 Aralık, 2015–2020, 186 gün; 1 kWp, 30° eğim, güney, %14 kayıp. Veri `scripts/fetch_pvgis.py` ile alınıp küçük bir **türetilmiş özet** olarak kaydedilir (`data/pvgis-ankara-summary.json`, ham saatlik seri yok); çalışma anında ağa çıkılmaz. Konsolda *Araştırma özeti* sayfasında "Gerçek veriyle doğrulama" paneli, `GET /api/analysis/validation`, PDF özette bölüm. **Model bu karşılaştırmaya göre ayarlanmadı**; sapmalar olduğu gibi yazılır.
+
+| Bileşen | Sonuç | Durum |
+|---|---|---|
+| **PV, açık gün** | günlük verim 4,25 kWh/kWp, gerçekteki en açık %10 günlerin ortalaması 4,58 (**−%7**); saatlik profil korelasyonu **0,992**, tepe 645 ↔ 715 W/kWp, ikisi de öğlen 12'de; RMS fark tepenin %6'sı | uyuyor (hafif ihtiyatlı) |
+| **PV, iklim kapsamı** | gerçek Kasım ortalaması 3,03 kWh/kWp/gün; senaryolar gerçek gün dağılımında %69 (açık), %46 (parçalı bulutlu), %28 (kapalı), %90 (soğuk-açık) | kısmen: makul kapsıyor |
+| **Sıcaklık** | gerçek ortalama 4,4 °C; açık/bulutlu/kapalı senaryolar +2…+4 K sıcak, soğuk senaryo (0 °C) gerçeğe en yakın | kısmen: ısıtma yükü olduğundan az çıkmış olabilir |
+| **Rüzgâr** | gerçek 10 m rüzgârı ortalama 1,6 m/s (en çok 7,7); simülasyonun türbin eğrisinde gerçek kapasite faktörü **%0,6** (en iyimser 1,4× yükseklik çarpanıyla %1,3). Senaryolar ortalama 5,5 / 6,5 / 11 / 3 m/s varsayar: kapasite faktörü %17 / %30 / %94 / %1 | **uyumsuz**: RES-1/RES-2 üretimi bu konum ve mevsimde kat kat fazla (sırt hattı daha rüzgârlı olabilir; bu ölçüm değil varsayım) |
+| **Yük profilleri** | ev ve bina yükleri (konut akşam tepesi, ofis, AVM, fabrika vardiyaları) model varsayımı; açık/Türkiye'ye ait yük verisi bulunamadı | **doğrulanmadı** |
+
+**Sonuç:** PV tarafı gerçek veriye iyi uyar. Rüzgâr tarafı uymaz ve sıcaklık senaryoları ılıktır; bu iki bulgu, rüzgâr türbini (RES-1, RES-2) ve ısı pompası çıktılarına dayanan her sayıyı etkiler. Düzeltme (senaryo rüzgârı ve sıcaklığının gerçek dağılıma göre yeniden ayarlanması) demonun görünümünü ve tüm raporlardaki sayıları değiştirir; bu yüzden bu PR'da **yapılmadı**, ayrı bir karar olarak bırakıldı. PVGIS saat damgası yorumu (saatin başı mı ortası mı) ≈ ±20 dk belirsizdir.
+
 ---
 
 ## 6. Konsensüs deneyi
@@ -598,6 +612,7 @@ Arayüzdeki **Sınırlar** listesi (L1–L6) ile tutarlıdır; ek olarak kod oku
 - **L6 — Özgünlük iddiası yok.** Enerji farkındalıklı doğrulayıcı seçimi ve blockchain mikro şebeke pazarları literatürde var [K9, K10].
 - ✱ **Deneyde "güneş fazlasına göre lider" ölçülmüyor.** `run_experiment` lider seçimine güneş fazlası olarak sıfır vektörü verir; yani ölçülen azalma **komite boyutundan** (uyarlanabilir k) gelir. Sorudaki *enerji farkındalıklı* bileşen (lider = güneş fazlası en yüksek ev) yalnızca canlı zincirde çalışır ve enerjiye etkisi ayrıca ölçülmemiştir. Dolayısıyla "enerji farkındalıklı seçim enerjiyi azaltır" iddiası bugün **kanıtsızdır**; kanıtlanan, komite küçültmenin mesaj ve CPU süresini azalttığıdır.
 - ✱ **Kaynakların bir kısmı tam okunmadı.** K4, K5, K6, K7, K10'un tam metni okunmadı (künyeler doğrulandı); EUR-Lex ve ACM bu ortamdan açılmadı. `sources.rs` her kaynağın *doğrulama* notunu ayrıca taşır.
+- ✱ **Üretim ve hava gerçek veriyle karşılaştırıldı, tümü uymuyor ([5.5](#55-gerçek-veriyle-doğrulama-pvgis)).** PV iyi uyar; rüzgâr senaryoları gerçek rüzgârın kat kat üstündedir, sıcaklık senaryoları 2–4 K ılıktır, yük profilleri doğrulanmadı (L11).
 
 **Tarayıcı kipi (Vercel) için bilinen noktalar:**
 

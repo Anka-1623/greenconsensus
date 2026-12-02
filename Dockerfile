@@ -19,6 +19,8 @@ FROM rust:1-bookworm AS engine
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+# gc-core embeds data/pvgis-ankara-summary.json at compile time (include_str!)
+COPY data ./data
 # patched printpdf (workspace [patch.crates-io], see vendor/printpdf/PATCH.md)
 COPY vendor ./vendor
 RUN cargo build --release --locked -p gc-server
