@@ -6,6 +6,7 @@ import { LineChart } from '../ui/LineChart'
 import type { Building, ExpStatus, Pick, Sample, Snapshot, Tx } from '../types'
 import { LOCAL } from '../engine/local'
 import { apiFetch, openReport } from '../session'
+import { SecurityPanel } from './SecurityPanel'
 
 const COL = { solar: 'var(--v-solar)', wind: 'var(--v-wind)', green: 'var(--v-green)', grid: 'var(--v-grid)', load: 'var(--v-load)' }
 const hx = (s: Sample[]) => s.map((x) => x.t_abs / 3600)
@@ -408,6 +409,7 @@ export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode })
           {' '}GreenConsensus'ta sertifikanın komite dışındaki düğümlere ek bir ağ adımıyla gitmesi gecikmeyi biraz artırır; bu bir ödünleşimdir ve gizlenmez. Ölçüm tek bilgisayarda yapılır, gerçek dağıtık ağı temsil etmez.
         </div>
       </Panel>
+      <SecurityPanel />
     </main>
   )
 }

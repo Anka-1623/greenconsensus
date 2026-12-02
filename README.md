@@ -482,6 +482,20 @@ N doğrulayıcının m'si kötü niyetliyse ve k kişilik komite düzgün çekil
 
 Güvenlik *yalnızca saldırgan sayısı tasarım varsayımını (≤ 20) aşmazsa* PBFT kadardır. Bu ödünleşim arayüzde V1 satırında ve sınırlarda açıkça yazılır.
 
+#### Güvenlik taraması (Konsensüs ekranı, `gc-core/src/security.rs`, `GET /api/security`)
+
+Tek bir (N, f) noktasının ötesine geçen beş tablo. İlk üçü **tam** (örnekleme yok, makineden bağımsız, anında), son ikisi Monte Carlo ("Monte Carlo tablolarını hesapla" düğmesi; tarayıcıda ≈ 1,5 sn).
+
+1. **Tasarım varsayımı ↔ gerçek saldırgan.** Komite saldırganın en çok %p olduğu varsayımıyla boyutlanır (p = %10 → k = 28, %20 → 61, %25 → 76, %30 → 91). Gerçek saldırgan varsayımı aşarsa risk hızla artar: k = 61 ile %25 → 5,1e−3, %30 → 0,16. Güvenli kalmak için varsayımı yükseltmek k'yi (yani tasarrufu) azaltır: %30 varsayımı k = 91 ister (N = 100).
+2. **Ölçek.** Komite havuzdan yavaş büyür: %20 saldırganla N = 25 / 100 / 400 için k = 16 / 61 / 139, mesaj azalması −%58 / −%62 / −%88 (model). Tasarruf büyük ağlarda daha belirgindir.
+3. **Saldırgan davranışı.** Önceki modelde saldırgan yalnızca *sessizdi*. Şimdi geçersiz imza (alıcı bir doğrulama harcar ve atar) ve çifte oy (iki çelişkili imzalı oy, kanıtlanabilir suç) da maliyetlendirilir: dürüst düğümlere boşa doğrulama yaptırırlar (çifte oyda +%51), büyük havuzda (PBFT) mutlak maliyet daha yüksektir. Gerçek Ed25519 ile varsayımların doğru olduğu testle doğrulanır (çelişkili iki oyun ikisi de geçerli imzalıdır; sahte imza reddedilir).
+4. **Formül doğru mu?** Hipergeometrik ele geçirme olasılığı 6 farklı (N, f, k) için 100 000 örneklenen komiteyle karşılaştırılır; tümünde |z| < 3 (en büyüğü ≈ 1,7).
+5. **Eşitsiz stake.** Deneydeki *her doğrulayıcı eşit stake* varsayımı seçimi düzgün yapar. Ağırlıklı örneklemeyle (iadesiz) ve "ele geçirme = saldırgan stake'i komite stake'inin 1/3'ü" ölçütüyle: eşit, hafif yoğun ve saldırganın rastgele dağıldığı yoğun (Zipf) stake'te k = 61 yeter; ama **birkaç büyük doğrulayıcıyı** ele geçiren saldırgan (Zipf, 2 düğüm ≈ %29 stake) komiteyi k = 61'de ≈ %54 olasılıkla ele geçirir; hedef için k ≈ 77 gerekir. Yani **eşit stake varsayımı güvenlik için kritiktir**; gerçek dağıtımda stake yoğunluğu ölçülmeli ya da üst sınır konmalıdır.
+
+**Lider kuralı bir saldırı yüzeyidir.** Enerji farkındalıklı kural lideri herkese açık güneş fazlası sayılarından seçer. Saldırgan beyanını en büyük yaparsa (ya da düğümleri en iyi evlerdeyse) her blokta ilk o seçilir; komitedeki her saldırgan bir görünüm değişikliği (zaman aşımı = 3 × en büyük ağ gecikmesi = 240 ms) harcatır: N = 100, k = 61'de blok başına beklenen ≈ 12 görünüm değişikliği ≈ **2,9 sn** ek gecikme; hash-rastgele sırada yalnızca ≈ 0,25 (≈ 59 ms). Çözüm: beyan yerine sayaç imzalı ölçüm ya da en iyi birkaç adaydan hash-rastgele seçim. Bu, "enerji farkındalıklı" fikrin güvenlik bedelidir ve ölçüm/tasarımda ele alınmalıdır.
+
+**Hâlâ modellenmeyenler:** seçimden sonra düğüm ele geçiren uyarlanabilir saldırgan, ağ bölünmesi, kısmi senkron zaman aşımı ayarı.
+
 ### 6.4 Deney protokolü
 
 ```mermaid
@@ -592,7 +606,7 @@ Arayüzdeki **Sınırlar** listesi (L1–L6) ile tutarlıdır; ek olarak kod oku
 
 - **L1 — Tek makine.** Doğrulayıcılar aynı süreçte simüle edilir, ağ gecikmesi 20–80 ms düzgün dağılımdan örneklenir. Sonuç gerçek dağıtık ağın enerjisini değil, iki yöntemin aynı koşullarda *göreli* maliyetini gösterir.
 - **L2 — RAPL kapsamı.** RAPL yalnızca CPU paketini okur; ağ, bellek ve diğer bileşenler kapsam dışıdır. Gerçek ağda mesaj azalması ağ enerjisini de düşürebilir, bunu ölçmedik.
-- **L3 — Güvenlik varsayıma bağlıdır.** Saldırgan > 20/100 olursa risk PBFT'den hızlı büyür (bkz. [6.3](#63-ödünleşim-güvenlik)). Eşit stake ve rastgele dağılım varsayılır.
+- **L3 — Güvenlik varsayıma bağlıdır.** Saldırgan > 20/100 olursa risk PBFT'den hızlı büyür; eşit olmayan stake'te ve sahte enerji beyanında daha da kötüdür (bkz. [6.3](#63-ödünleşim-güvenlik), Güvenlik taraması). Eşit stake ve rastgele dağılım varsayılır.
 - **L4 — Simülasyon.** N = 100 doğrulayıcı simüle edilir; gerçek ağ kurulmadı, gerçek elektrik aktarılmadı.
 - **L5 — CO₂ bölgeye bağlıdır.** AB katsayıları; üretim bazlı ortalama (marjinal salım değil); yaşam döngüsü toplamlara girmez.
 - **L6 — Özgünlük iddiası yok.** Enerji farkındalıklı doğrulayıcı seçimi ve blockchain mikro şebeke pazarları literatürde var [K9, K10].

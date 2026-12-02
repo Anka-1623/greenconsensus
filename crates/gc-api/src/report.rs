@@ -434,6 +434,50 @@ fn consensus(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec
         })
         .collect();
     p.table(&[("Komite", 46.0), ("Başarısızlık olasılığı", 50.0), ("Mesaj / blok (model)", 50.0), ("PBFT'ye göre azalma", 40.0)], &rows);
+    // security tables (exact; the Monte Carlo tables are in the console)
+    let sec = gc_core::security::analyse(&s.pool.cfg, s.seed, false);
+    p.h2("Güvenlik taraması: tasarım varsayımı ve gerçek saldırgan");
+    p.para(&format!(
+        "Komite, saldırganın en çok verilen payda olacağı varsayımıyla boyutlanır. Gerçek saldırgan daha güçlüyse komitenin ele geçirilme olasılığı (en az ⌈k/3⌉ saldırgan) artar; \
+         PBFT ise saldırgan %33'ten azsa güvenlidir. Hedef risk ≤ {:e}. Hipergeometrik, hesaplandı.",
+        sec.target_risk
+    ));
+    let cols: Vec<String> = sec.matrix[0].cells.iter().map(|c| format!("gerçek %{}", tr(c.actual_pct, 0))).collect();
+    let rows: Vec<Vec<String>> = sec
+        .matrix
+        .iter()
+        .map(|r| {
+            let mut v = vec![format!("≤ %{} (k = {})", tr(r.design_pct, 0), r.k)];
+            v.extend(r.cells.iter().map(|c| if c.risk == 0.0 { "0".to_string() } else { format!("{:.1e}", c.risk) }));
+            v
+        })
+        .collect();
+    let mut head: Vec<(&str, f32)> = vec![("Tasarım varsayımı", 46.0)];
+    head.extend(cols.iter().map(|c| (c.as_str(), 25.0)));
+    p.table(&head, &rows);
+    p.h2("Saldırgan davranışı ve lider kuralı");
+    p.para(&format!(
+        "Önceki modelde yalnız sessiz düğüm vardı. Geçersiz imza ve çifte oy (iki çelişkili imzalı oy) dürüst düğümlere boşa doğrulama yaptırır. Lider çökerse görünüm değişikliği gerekir \
+         (zaman aşımı {} ms). Enerji farkındalıklı kural lideri herkese açık güneş fazlası sayılarından seçer: saldırgan beyanını en büyük yaparsa her blokta ilk o seçilir ve komitedeki her \
+         saldırgan bir görünüm değişikliği harcatır; hash-rastgele sırada beklenen değer yalnızca b/(h+1). Maliyetler sayılır, zamanlanmaz.",
+        tr(sec.timeout_ms, 0)
+    ));
+    let rows: Vec<Vec<String>> = sec
+        .behaviours
+        .iter()
+        .filter(|b| b.mode.starts_with("Green") && b.behaviour != "Saldırgan yok (temiz)")
+        .map(|b| {
+            vec![
+                b.behaviour.to_string(),
+                format!("%{}", tr(b.finalized_pct, 1)),
+                tr(b.e_verifications, 0),
+                tr(b.wasted_verifications, 0),
+                tr(b.e_view_changes_random, 2),
+                b.e_view_changes_spoofed.map(|v| tr(v, 1)).unwrap_or_else(|| "—".into()),
+            ]
+        })
+        .collect();
+    p.table(&[("Davranış (Green komitesi)", 56.0), ("Blok onayı", 26.0), ("Doğrulama/blok", 32.0), ("Boşa doğrulama", 30.0), ("Görünüm değ. (rastgele)", 30.0), ("(sahte beyan)", 24.0)], &rows);
     p.h2("Ölçülen deney");
     match exp {
         None => p.para("Deney henüz çalıştırılmadı. Konsensüs ekranındaki 'Deneyi çalıştır' düğmesi aynı iş yükünü iki yöntemde Ed25519 imzalarıyla çalıştırır."),
