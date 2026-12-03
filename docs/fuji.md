@@ -3,6 +3,17 @@
 Kayıt defteri sayfasındaki **Fuji'ye yaz** düğmesi, simüle blokların SHA-256 özetlerini Avalanche'ın test ağı
 Fuji'ye (C-Chain, chain ID 43113) kaydeder.
 
+## Kurulu sözleşme (3 Aralık 2026)
+
+| | |
+|---|---|
+| Sözleşme | [`0x0A09643843E97a416597eB15a098177133A062c2`](https://build.avax.network/explorer/fuji/c-chain/address/0x0A09643843E97a416597eB15a098177133A062c2) |
+| Kurulum işlemi | [`0x123dd360…08fc4c`](https://build.avax.network/explorer/fuji/c-chain/tx/0x123dd36016ece61f2f3b2f7fa5373a2a66c35358f19b39e4b83b6338ba08fc4c) (438 337 gaz) |
+| İlk yazma | [`0xa8789639…320464`](https://build.avax.network/explorer/fuji/c-chain/tx/0xa8789639e7eab083156f0c1f15181ee6433fbcc43be418ad3ed7748376320464): 54 blok |
+
+**Ölçüldü (tek ölçüm, 3 Aralık, yerel makineden):** 54 blokluk işlem 1 406 383 gaz, gaz fiyatı 160 wei, ücret
+≈0,000000000225 AVAX; istekten onaya 3,3 sn. Gaz fiyatı değişir; bu bir kıyaslama ölçümü değildir.
+
 ## Ne yazılır, ne anlama gelir
 
 - Zincire yalnız **blok özeti** (ve blok numarası) gider. Hane verisi, adres, kWh değeri gitmez.
@@ -53,11 +64,13 @@ cd web && npm install && cd ../contracts && npm install
 # 2. Yazıcı cüzdan (anahtar ekrana basılmaz; varsa üzerine yazılmaz, yalnız adresi gösterir)
 npm run new-writer
 
-# 3. Test AVAX: yazıcı adresine gönderin
+# 3. Test AVAX: yazıcı adresine gönderin (0,003 AVAX fazlasıyla yeter)
 #    https://build.avax.network/console/primary-network/faucet
-#    ya da faucet'ten kendi cüzdanınıza alıp oradan 0,1 AVAX aktarın
+#    Faucet günlük sınıra takılırsa başka bir Fuji faucet'i kullanın ya da kendi cüzdanınızdan aktarın.
+#    LINK gibi tokenlar işe yaramaz: gaz için yerel AVAX gerekir.
 
 # 4. Sözleşmeyi Fuji'ye kurun (web/src/fuji/deployment.ts güncellenir; commit'leyin)
+#    Bu depoda yapıldı; yalnız yeni bir sözleşme istenirse tekrarlayın.
 npm run deploy
 
 # 5. Anahtarı Vercel'e gizli değişken olarak ekleyin

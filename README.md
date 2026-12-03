@@ -604,7 +604,7 @@ Bir blokta tek bir tahsis bile değiştirilirse o bloğun hash'i ve sonraki tüm
 
 ### 7.1 Blok özetlerini Avalanche Fuji'ye yazma
 
-Kayıt defteri sayfasındaki **Fuji'ye yaz** düğmesi, henüz yazılmamış blokların SHA-256 özetlerini Fuji test ağındaki `GreenLedger` sözleşmesine kaydeder; her blokta "✓ Fuji" işareti doğrudan zincirden okunur. Sözleşme kurulana kadar düğme kapalıdır (adres: `web/src/fuji/deployment.ts`).
+Kayıt defteri sayfasındaki **Fuji'ye yaz** düğmesi, henüz yazılmamış blokların SHA-256 özetlerini Fuji test ağındaki `GreenLedger` sözleşmesine kaydeder; her blokta "✓ Fuji" işareti doğrudan zincirden okunur. Sözleşme Fuji'de kurulu: [`0x0A09…62c2`](https://build.avax.network/explorer/fuji/c-chain/address/0x0A09643843E97a416597eB15a098177133A062c2). Yazma yalnız yazıcı anahtarı tanımlı bir Vercel kurulumunda açıktır.
 
 Zincire yalnız özet gider. Simüle bloklar Avalanche bloğu olmaz ve [Bölüm 6](#6-konsensüs-deneyi)'daki deney Fuji'de koşmaz. Kurulum, cüzdanlar, güvenlik sınırları: [docs/fuji.md](docs/fuji.md).
 
