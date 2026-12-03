@@ -179,6 +179,21 @@ pub fn validation(seed: u64) -> Value {
     serde_json::to_value(gc_core::validation::validate(seed)).unwrap_or(Value::Null)
 }
 
+/// Mean daily consumption of the simulated community, from the last 24 h of history (kWh per day).
+pub fn community_kwh_day(sim: &Sim) -> f64 {
+    let h = &sim.history;
+    if h.is_empty() {
+        return 0.0;
+    }
+    h.iter().map(|s| s.load_kw).sum::<f64>() / h.len() as f64 * 24.0
+}
+
+/// How big the consensus's energy is next to the energy it records, scaled up. Needs an experiment result (its measured CPU time).
+pub fn scale(sim: &Sim, e: &ExpStatus) -> Result<Value, (u16, String)> {
+    let r = e.result.as_ref().ok_or((409, "önce konsensüs deneyini çalıştırın (ölçülen CPU süresi gerekir)".to_string()))?;
+    Ok(serde_json::to_value(gc_core::scale::scale_analysis(r, community_kwh_day(sim), sim.homes.len())).unwrap_or(Value::Null))
+}
+
 pub fn consensus_config(sim: &mut Sim, c: ConsensusConfig, lim: &OpLimits) -> OpResult {
     let max_n = lim.max_validators;
     if c.n < 4 || c.n > max_n || !(0.0..0.34).contains(&c.malicious_frac) || c.target_risk <= 0.0 || c.delay_min_ms >= c.delay_max_ms {

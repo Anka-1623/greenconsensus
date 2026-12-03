@@ -247,6 +247,7 @@ Bütün `/api/*` uçları cihazın oturum kimliğini ister: `?sid=<16–64 karak
 | `/api/home/{id}/thermostat` · `/battery` · `/share` | POST | gündüz/gece hedefi · yedek %10–90 · komşu paylaşımı |
 | `/api/home/{id}/history` | GET | evin 24 saatlik örnekleri ve o eve ait olaylar |
 | `/api/consensus/risk` · `/config` | GET · POST | komite riski eğrisi · N, saldırgan oranı, hedef risk |
+| `/api/analysis/scale` | GET | konsensüs enerjisinin yönetilen enerjiye ölçeği (önce deney gerekir, yoksa `409`) |
 | `/api/consensus/experiment` | GET · POST | oturuma özel deney durumu/sonucu · başlat (`blocks`: 2–`GC_MAX_EXPERIMENT_BLOCKS`). Sunucuda aynı anda tek deney çalışır, ikincisi `409` alır |
 | `/api/analysis/sharing` | GET | paylaşımsız eşleşmiş karşı-senaryo (`?scenario=clear\|cloudy\|windy\|cold`); iki simüle gün |
 | `/api/project` | GET | soru, cevap, problem, çözüm, vaat–kanıt, sınırlar, kaynakça (canlı) |
@@ -485,6 +486,19 @@ sequenceDiagram
 ```
 
 **Güvenlik ağırlığı yalnızca stake'ten gelir.** Enerji, güvenliği belirlemez; yalnızca güvenlik şartını zaten sağlayan komite üyeleri arasında *görev planlamasını* (lider seçimini) etkiler. Bu, "enerjiyi güvenlikle takas etme" tuzağını (az enerjili düğüm = az güvenlik) tasarımdan çıkarır.
+
+#### Peki ne fark eder? Konsensüsün enerjisi yönettiği enerjinin neresinde?
+
+Konsensüs tasarrufu (≈ −%62 CPU) ürünün neyine yarar? `gc-core/src/scale.rs` bunu hesaplar (Konsensüs ekranında deneyden sonra, `GET /api/analysis/scale`, PDF konsensüs raporunda). Deneyde **ölçülen** CPU süresinden (bir doğrulama ≈ 34 µs yerelde, ≈ 125 µs tarayıcıda) ve kapalı formülden (n² büyümesi) başka havuz boyutlarına ve blok hızlarına ölçeklenir. Enerji için bir güç değeri gerekir; RAPL olmadığından **varsayım**: çalışan bir çekirdek için 2 W (düşük güçlü ağ geçidi) ve 10 W (dizüstü sınıfı), cihaz başına boşta çekiş 2 W. Ağ, bellek ve radyo enerjisi dahil değil.
+
+| Durum (yerel ölçüm birimiyle) | PBFT konsensüs / gün | Green konsensüs / gün | Yönetilen enerji / gün | Tasarruf ÷ cihazların boşta çekişi |
+|---|---|---|---|---|
+| **Bu demo:** N = 100, 15 dk blok | 0,02–0,12 Wh | 0,01–0,06 Wh | 800 kWh | ≈ %0,0003–0,001 |
+| 10 kat: N = 1 000, 15 dk blok *(formül)* | 2,5–12,6 Wh | 0,24–1,2 Wh | 8 000 kWh | %0,005–0,02 |
+| N = 1 000, 10 sn blok *(formül)* | 226–1 132 Wh | 21–107 Wh | 8 000 kWh | %0,4–2,1 |
+| N = 10 000, 1 sn blok *(formül)* | 227–1 134 kWh | 2,2–10,9 kWh | 80 MWh | **%47–234** |
+
+**Bulgu:** demo boyutunda konsensüsün aktif CPU enerjisi yönettiği enerjinin **milyonda 0,03–0,16'sı** kadardır ve cihazların boşta çekişinin yanında yok sayılır. **Konsensüs tasarrufu bu ürünün değer önerisi değildir.** Komitenin tasarrufu ancak çok büyük havuz ve yüksek blok hızında görünür olur: 10 000 doğrulayıcı ve saniyede bir blokta PBFT her doğrulayıcının bir çekirdeğinin ≈ %45'ini (tarayıcı hızında > %100'ünü) ister, komite %0,45'ini; orada tasarruf cihazların boşta çekişini de aşar. Yani konsensüs bu projede **araştırma bileşenidir**; ürünün değeri enerji yönetimi ve denetlenebilir kayıttır. Büyük ölçek satırları ölçülmedi (formül); Green satırları komite dışı düğümlerin sertifika doğrulamasını içerir, görünüm değişikliği dahil değil.
 
 ### 6.2 Komite boyutu hesaplanır
 

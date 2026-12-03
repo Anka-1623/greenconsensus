@@ -9,6 +9,7 @@ import { apiFetch, openReport } from '../session'
 import { SecurityPanel } from './SecurityPanel'
 import { BaselinesPanel } from './BaselinesPanel'
 import { SharingImpactPanel } from './SharingImpactPanel'
+import { ScalePanel } from './ScalePanel'
 
 const COL = { solar: 'var(--v-solar)', wind: 'var(--v-wind)', green: 'var(--v-green)', grid: 'var(--v-grid)', load: 'var(--v-load)' }
 const hx = (s: Sample[]) => s.map((x) => x.t_abs / 3600)
@@ -423,6 +424,7 @@ export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode })
         </table>
         {R && <LeaderAblationPanel l={R.leader} />}
         {R && <BaselinesPanel r={R} />}
+        <ScalePanel ready={!!R} />
         {LOCAL && (
           <div className="note" style={{ marginTop: 8 }}>
             Bu deney <b>bu cihazda, tarayıcıda (WebAssembly)</b> çalışır: aynı Rust kodu, ama sunucudaki yerel ölçümden birkaç kat yavaş (10 blok yaklaşık yarım dakika) ve süreler bu cihazın hızına bağlıdır. Tarayıcıdan RAPL okunamaz, bu yüzden enerji ölçülemez; azalma yüzdesi (dönüşümlü kümelerle eşleştirilmiş) cihazlar arasında karşılaştırılabilir, mutlak ms değerleri değildir.

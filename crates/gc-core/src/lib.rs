@@ -12,6 +12,7 @@ pub mod ledger;
 pub mod linear;
 pub mod rapl;
 pub mod sim;
+pub mod scale;
 pub mod sources;
 pub mod security;
 pub mod spec;

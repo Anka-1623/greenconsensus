@@ -164,6 +164,15 @@ async fn validation(Sess(sess): Sess) -> Json<Value> {
     Json(ops::validation(seed))
 }
 
+async fn scale_analysis(Sess(sess): Sess) -> Response {
+    let e = lock(&sess.exp);
+    let s = lock(&sess.sim);
+    match ops::scale(&s, &e) {
+        Ok(v) => Json(v).into_response(),
+        Err((code, msg)) => err(StatusCode::from_u16(code).unwrap_or(StatusCode::CONFLICT), msg),
+    }
+}
+
 async fn cons_config(State(app): S, Sess(sess): Sess, Json(c): Json<ConsensusConfig>) -> Response {
     reply(ops::consensus_config(&mut lock(&sess.sim), c, &app.reg.limits.ops()))
 }
@@ -250,6 +259,7 @@ fn build_router(app: Arc<App>, web_dist: &str, cors_origin: Option<&str>) -> Rou
         .route("/api/security", get(security))
         .route("/api/analysis/sharing", get(sharing_analysis))
         .route("/api/analysis/validation", get(validation))
+        .route("/api/analysis/scale", get(scale_analysis))
         .route("/api/consensus/config", post(cons_config))
         .route("/api/consensus/experiment", get(exp_status).post(exp_start))
         .route("/api/project", get(project))
