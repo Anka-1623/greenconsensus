@@ -1,5 +1,5 @@
 // Console sections opened from the side menu.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, cityCtl, post, scenarios, useHistory } from '../api'
 import { clock, kw, kwh, n, pct, sci, short } from '../format'
 import { LineChart } from '../ui/LineChart'
@@ -9,7 +9,8 @@ import { apiFetch, openReport } from '../session'
 import { SecurityPanel } from './SecurityPanel'
 import { BaselinesPanel } from './BaselinesPanel'
 import { SharingImpactPanel } from './SharingImpactPanel'
-import { FujiPanel, useFuji } from './FujiPanel'
+import { FujiContext } from '../fuji/useAutoAnchor'
+import { FujiPanel } from './FujiPanel'
 import { ScalePanel } from './ScalePanel'
 
 const COL = { solar: 'var(--v-solar)', wind: 'var(--v-wind)', green: 'var(--v-green)', grid: 'var(--v-grid)', load: 'var(--v-load)' }
@@ -454,18 +455,18 @@ export function LedgerView({ snap, top }: { snap: Snapshot; top: ReactNode }) {
     apiFetch('/api/ledger').then((r) => r.json()).then((d) => setBlocks(d.blocks)).catch(() => {})
   }, [h])
   const verify = () => apiFetch('/api/ledger/verify').then((r) => r.json()).then(setVer)
-  const fuji = useFuji(blocks)
+  const fuji = useContext(FujiContext)
   return (
     <main className="main">
       {top}
       <div className="top" style={{ marginTop: -4 }}>
-        <div className="sub">Her 15 simüle dakikada bir blok: tahsisler + önceki bloğun hash'i → SHA-256. Zincir bu sayfada tutulur; blok özetleri istenirse Avalanche Fuji test ağına yazılır.</div>
+        <div className="sub">Her 15 simüle dakikada bir blok: tahsisler + önceki bloğun hash'i → SHA-256. Zincir bu sayfada tutulur; blok özetleri kendiliğinden Avalanche Fuji test ağına yazılır.</div>
         <div className="ctrl">
           {ver && <span className={ver.ok ? 'ok' : 'rd'} style={{ fontSize: 12 }}>{ver.ok ? `✓ ${ver.blocks} blok doğrulandı · uç ${short(ver.tip)}` : `✗ ${ver.first_bad}. blok bozuk`}</span>}
           <button className="btn primary" onClick={verify}>Zinciri doğrula</button>
         </div>
       </div>
-      <FujiPanel fuji={fuji} />
+      <FujiPanel blocks={blocks} />
       <div className="panel tablewrap">
         {blocks.map((b) => (
           <details key={b.height} className="blk">

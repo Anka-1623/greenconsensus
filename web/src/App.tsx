@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useEngine } from './api'
 import { Console, type WinState } from './console/Console'
 import { LOCAL } from './engine/local'
+import { FujiContext, useAutoAnchor } from './fuji/useAutoAnchor'
 import { useIsMobile } from './mobile'
 import { PhoneApp } from './phone/PhoneApp'
 import type { Conn } from './api'
@@ -54,6 +55,8 @@ export default function App() {
   const [win, setWin] = useState<WinState>('normal')
   const scale = useFit()
   const mobile = useIsMobile()
+  // Here rather than on the ledger page: blocks are recorded on Fuji whatever is on screen.
+  const fuji = useAutoAnchor(snap?.ledger.height)
   if (!snap)
     return (
       <div className="boot">
@@ -72,20 +75,27 @@ export default function App() {
         </div>
       </div>
     )
-  if (mobile) return <MobileShell snap={snap} conn={conn} homeId={homeId} setHomeId={setHomeId} />
+  if (mobile)
+    return (
+      <FujiContext.Provider value={fuji}>
+        <MobileShell snap={snap} conn={conn} homeId={homeId} setHomeId={setHomeId} />
+      </FujiContext.Provider>
+    )
   return (
-    <div className="viewport">
-      <div className={`stage win-${win}`} style={{ transform: `scale(${scale})` }}>
-        {win !== 'max' && <PhoneApp snap={snap} homeId={homeId} setHomeId={setHomeId} />}
-        {win !== 'min' ? (
-          <Console snap={snap} conn={conn} homeId={homeId} setHomeId={setHomeId} win={win} setWin={setWin} />
-        ) : (
-          <button className="dock" onClick={() => setWin('normal')}>
-            <svg width="30" height="30" viewBox="0 0 26 26"><rect width="26" height="26" rx="7" fill="#11231c" /><path d="M7 17c0-6 5-10 12-10-1 7-5 12-11 12" fill="none" stroke="#3ddc97" strokeWidth="1.8" /><circle cx="8" cy="18" r="2" fill="#3ddc97" /></svg>
-            Operatör konsolunu aç
-          </button>
-        )}
+    <FujiContext.Provider value={fuji}>
+      <div className="viewport">
+        <div className={`stage win-${win}`} style={{ transform: `scale(${scale})` }}>
+          {win !== 'max' && <PhoneApp snap={snap} homeId={homeId} setHomeId={setHomeId} />}
+          {win !== 'min' ? (
+            <Console snap={snap} conn={conn} homeId={homeId} setHomeId={setHomeId} win={win} setWin={setWin} />
+          ) : (
+            <button className="dock" onClick={() => setWin('normal')}>
+              <svg width="30" height="30" viewBox="0 0 26 26"><rect width="26" height="26" rx="7" fill="#11231c" /><path d="M7 17c0-6 5-10 12-10-1 7-5 12-11 12" fill="none" stroke="#3ddc97" strokeWidth="1.8" /><circle cx="8" cy="18" r="2" fill="#3ddc97" /></svg>
+              Operatör konsolunu aç
+            </button>
+          )}
+        </div>
       </div>
-    </div>
+    </FujiContext.Provider>
   )
 }
