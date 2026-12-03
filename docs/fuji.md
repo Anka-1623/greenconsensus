@@ -1,7 +1,7 @@
 # Kayıtları Avalanche Fuji'ye yazma
 
-Kayıt defteri sayfasındaki **Fuji'ye yaz** düğmesi, simüle blokların (geçmiş olanlar dahil) SHA-256 özetlerini Avalanche'ın test ağı
-Fuji'ye (C-Chain, chain ID 43113) kaydeder.
+Site açık olduğu sürece simüle blokların SHA-256 özetleri **kendiliğinden** Avalanche'ın test ağı Fuji'ye (C-Chain,
+chain ID 43113) kaydedilir; kimse bir şeye basmaz. Sayfa açılışında hazır gelen geçmiş bloklar da buna dahildir.
 
 ## Kurulu sözleşme (3 Aralık 2026)
 
@@ -24,7 +24,7 @@ Fuji'ye (C-Chain, chain ID 43113) kaydeder.
 - Özet, blok numarası, simüle zaman, önceki özet ve tahsislerden hesaplanır. Sayfa açılışında hazır gelen
   **54 blok** (00:00–13:40) her ziyaretçide aynıdır; biri yazdıysa diğeri de "zincirde" görür. **Sonradan üretilen
   blokların özeti ziyaretçiden ziyaretçiye değişir:** motor gerçek geçen süre kadar ilerler, zaman adımları her
-  oturumda farklıdır. Herkes kendi yeni bloklarını yazar; sayfa yenilenince o bloklar yeniden üretilmez.
+  oturumda farklıdır. Her açık sayfa kendi yeni bloklarını yazar; sayfa yenilenince o bloklar yeniden üretilmez.
   (3 Aralık, canlıda denendi: yeni ziyaretçide yalnız #1–#54 işaretli.)
 
 ## Cüzdan gerekir mi?
@@ -49,6 +49,11 @@ flowchart LR
 ```
 
 Okuma doğrudan Fuji'nin herkese açık RPC'sine gider; "zincirde" bilgisi bizim sunucumuza güvenmez.
+
+**Ne zaman yazılır** (`web/src/fuji/useAutoAnchor.ts`): hangi ekran açık olursa olsun (telefon görünümü dahil) sayfa
+yeni bloklara bakar; eksikleri en eskiden başlayarak tek işlemde toplar. İki yazma arasında en az 10 sn vardır (100'den
+fazla blok bekliyorsa hemen sürer). Hata olursa 15–20 sn sonra yeniden dener. Sekme gizliyken ve simülasyon durmuşken
+(her şey yazılmışsa) istek gönderilmez. Kayıt defteri sayfası yalnız durumu gösterir.
 
 | Dosya | İçerik |
 |---|---|
@@ -88,23 +93,29 @@ vercel deploy --prod
 Ortam değişkeni eklendikten sonra yeni bir dağıtım gerekir. PR önizlemesinde de yazma istenirse 5. adım
 `preview` için tekrarlanır.
 
-**Kontrol:** sitede Kayıt defteri → Fuji'ye yaz → "işlem" bağlantısı explorer'da açılmalı, bloklarda ✓ Fuji görünmeli.
+**Kontrol:** sitede Kayıt defteri → panel "otomatik yazılıyor" demeli, bloklarda ✓ Fuji görünmeli; hız 600× iken
+"son işlem" bağlantısı explorer'da açılmalı.
 
 ## Bakım
 
-- **Test AVAX biterse** düğme "Yazıcı cüzdanda test AVAX kalmadı" der; adrese yeniden gönderin.
+- **Test AVAX biterse** panel "Yazıcı cüzdanda test AVAX kalmadı" der; adrese yeniden gönderin.
 - **Anahtar kaybolur ya da sızarsa:** yeni anahtar üretin; sahip cüzdanla sözleşmede `setWriter(yeniAdres)` çağırın
   ya da sözleşmeyi yeniden kurun; Vercel değişkenini güncelleyin.
 - **Yazmayı kapatmak:** Vercel'den `FUJI_WRITER_KEY` değişkenini silip yeniden yayınlayın.
 
 ## Bilinen sınırlar
 
+- Her açık sayfa kendiliğinden işlem gönderir (60× hızda ≈15 sn'de bir); harcama ziyaretçi sayısıyla artar. Test
+  AVAX'ı bitebilir; Fuji'nin gaz fiyatı yükselirse çok daha çabuk biter (fiyat tavanı yok).
+- Aynı anda çok ziyaretçi varsa istekler sıraya girer, sınıra (örnek başına 60 işlem/dk) ya da işlem numarası
+  çakışmasına takılabilir; sayfa yeniden dener. Çok ziyaretçiyle yük testi yapılmadı.
+- Sayfa kapanırsa henüz yazılmamış bloklar yazılmadan kalır.
 - `POST /api/fuji` herkese açıktır: siteyi açan herkes (ya da bir betik) test parasını harcatabilir ve sözleşmeye
   anlamsız özet ekleyebilir. Gerçek değer riski yoktur, gerçek özetlerin doğrulanmasını etkilemez. Üretimde kimlik
   doğrulama gerekir.
-- Düğme, listedeki yazılmamış blokların **tümünü** (geçmiş olanlar dahil) en eskiden başlayarak 100'lük işlemlerle yazar. Yereldeki testte 100 blok ≈2,55 milyon gaz tuttu.
-- Kayıt defteri sayfası yalnız **son 200 bloğu** listeler; daha eskisi yazılamaz.
-- Rust sunucusu kipinde (Docker/Railway) `/api/fuji` yoktur; okuma çalışır, düğme kapalıdır.
+- Bir işlem en çok 100 blok taşır. Yereldeki testte 100 blok ≈2,55 milyon gaz tuttu.
+- Yalnız **son 200 blok** listelenir; Fuji'ye uzun süre ulaşılamazsa listeden düşen bloklar yazılmaz.
+- Rust sunucusu kipinde (Docker/Railway) `/api/fuji` yoktur; okuma çalışır, yazma kapalıdır.
 - Gerçek bir üründe her blok yerine dönemlik tek bir toplu özet (Merkle kökü) yazmak çok daha ucuzdur.
 
 ## Test

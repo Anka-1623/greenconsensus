@@ -1,5 +1,5 @@
 // Browser side of the Fuji record. Reads go straight to the public RPC, so "zincirde" does not rest on our
-// own server's word; writes go through `/api/fuji`, which holds the key. Loaded only by the ledger page.
+// own server's word; writes go through `/api/fuji`, which holds the key. Loaded on demand (`useAutoAnchor`).
 import { createPublicClient, defineChain, http, isAddress, type Hex } from 'viem'
 import { ledgerAbi } from './abi'
 import { FUJI } from './deployment'
@@ -40,9 +40,14 @@ export async function writerStatus(): Promise<Writer> {
   }
 }
 
+/** The server refused to write; the message is meant for the user. */
+export class WriteError extends Error {
+  override name = 'WriteError'
+}
+
 export async function writeBlocks(blocks: { height: number; hash: string }[]): Promise<{ written: number; txHash: string | null }> {
   const r = await fetch('/api/fuji', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ blocks }) })
   const body = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(body.error ?? `istek başarısız (${r.status})`)
+  if (!r.ok) throw new WriteError(body.error ?? `İstek başarısız (${r.status}).`)
   return body
 }

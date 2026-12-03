@@ -3,7 +3,7 @@
 //   GET  → can this deployment write? { enabled, reason? }
 //   POST → { blocks: [{ height, hash }] } records the hashes not yet on chain in one transaction.
 //
-// Anyone who can open the site can call POST. That is accepted on purpose: the key is a throwaway that only
+// Every open page calls POST by itself, and anyone else can too. That is accepted on purpose: the key is a throwaway that only
 // holds test-network AVAX, recorded hashes cannot be overwritten, and junk hashes do not affect how real
 // ones verify. The limits below keep one request, and one instance, small.
 //
@@ -15,7 +15,7 @@ import { ledgerAbi } from '../src/fuji/abi.js'
 import { FUJI, MAX_BLOCKS } from '../src/fuji/deployment.js'
 
 const MAX_BODY = 20_000
-const MAX_TX_PER_MINUTE = 20
+const MAX_TX_PER_MINUTE = 60
 
 type Item = { height: number; hash: string }
 
@@ -53,7 +53,7 @@ function parse(text: string): Item[] | null {
   return [...seen.values()]
 }
 
-// One transaction at a time per instance, so two clicks never pick the same nonce.
+// One transaction at a time per instance, so two requests never pick the same nonce.
 let queue: Promise<unknown> = Promise.resolve()
 let sent: number[] = []
 
