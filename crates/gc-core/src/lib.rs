@@ -13,6 +13,7 @@ pub mod sim;
 pub mod sources;
 pub mod security;
 pub mod spec;
+pub mod surplus;
 pub mod weather;
 
 pub use sim::Sim;

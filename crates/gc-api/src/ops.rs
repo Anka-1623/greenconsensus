@@ -214,6 +214,8 @@ pub struct ExpParams {
     pub seed: u64,
     pub homes: usize,
     pub blocks: usize,
+    /// Scenario of the live simulation: the experiment's day of solar surplus is simulated under the same weather.
+    pub scenario: String,
 }
 
 /// Marks the experiment as running and returns its parameters. Fails if one is already running.
@@ -224,13 +226,15 @@ pub fn exp_begin(sim: &Sim, e: &mut ExpStatus, blocks: Option<usize>, lim: &OpLi
     let blocks = blocks.unwrap_or(10).clamp(2, lim.max_exp_blocks);
     *e = ExpStatus { running: true, progress: 0.0, blocks, started_at: None, result: e.result.take() };
     e.started_at = Some(format!("{} {}", date_label(sim.day), clock(sim.hour())));
-    Ok(ExpParams { cfg: sim.pool.cfg.clone(), seed: sim.seed, homes: sim.homes.len(), blocks })
+    Ok(ExpParams { cfg: sim.pool.cfg.clone(), seed: sim.seed, homes: sim.homes.len(), blocks, scenario: sim.scenarios[sim.scenario].id.to_string() })
 }
 
 /// Runs the experiment (CPU-heavy: call it off the main thread).
 pub fn exp_run(p: &ExpParams, progress: &dyn Fn(f64)) -> ExperimentResult {
     let pool = Pool::new(p.cfg.clone(), p.seed, p.homes);
-    run_experiment(&pool, p.blocks, p.seed, progress)
+    // a day of per-home solar surplus (48 half-hour readings) for the energy-aware leader rule
+    let surplus_day = gc_core::surplus::surplus_day(p.seed, &p.scenario, 48);
+    run_experiment(&pool, p.blocks, p.seed, &surplus_day, progress)
 }
 
 pub fn exp_finish(e: &mut ExpStatus, res: ExperimentResult) {

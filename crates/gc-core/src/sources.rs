@@ -245,6 +245,7 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L4", "varsayım", &[], format!("N = {n} doğrulayıcı simüle edilir; gerçek bir ağ kurulmadı, gerçek elektrik aktarılmadı. Ekipman profilleri seed'li rastgele üretilir.")),
         item("L5", "varsayım", &["K1", "K2"], "CO₂ hesabı bölgeye bağlıdır (AB katsayıları). Yaşam döngüsü salımı toplamlara girmez. Elektrik şebekesi için üretim bazlı ortalama kullanılır, marjinal salım değil."),
         item("L6", "kaynaklı", &["K10", "K9"], "Enerji farkındalıklı doğrulayıcı seçimi ve blockchain tabanlı mikro şebeke pazarları literatürde var; özgünlük iddiası yoktur. Katkı, aynı iş yükünde PBFT ile yan yana ölçülmüş enerji, güvenlik riski ve gecikme ödünleşimidir."),
+        item("L7", "ölçüldü", &[], "Enerji farkındalıklı lider seçimi, bu tasarımda toplam enerjiyi azaltmaz: lider yalnızca öneriyi ve onay sertifikasını imzalar, bu bloğun CPU işinin binde birinden azdır (Vaat V7'deki ölçüm). Deneydeki azalma komite boyutundan (uyarlanabilir k) gelir; bu fikir (komite örnekleme) literatürde bilinir. Enerji farkındalığının anlamlı olması için liderin ya da görev planlamasının daha büyük bir iş payı taşıması gerekir (ör. toplayıcı lider, blok zamanlaması); bu ölçülmedi."),
         item("L8", "hesaplandı", &[], security_limit(s)),
     ]
 }
@@ -366,6 +367,28 @@ pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
         }
     });
 
+    promise.push(match exp {
+        None => Row { id: "V7", promise: "Enerji farkındalıklı lider seçimi, görevi güneş fazlası olan eve kaydırır.", status: "pending", evidence: "Deney çalıştırılmadı.".into(), tag: "ölçüldü" },
+        Some(r) => {
+            let l = &r.leader;
+            let day = match (l.aware_on_surplus_day_pct, l.random_on_surplus_day_pct) {
+                (Some(a), Some(b)) => format!("Güneş fazlasının olduğu bloklarda lider fazlası olan evde: enerji farkındalıklı kural %{a:.0}, rastgele dürüst üye %{b:.0}. "),
+                _ => "Bu deneyde hiçbir blokta güneş fazlası yoktu. ".to_string(),
+            };
+            Row {
+                id: "V7",
+                promise: "Enerji farkındalıklı lider seçimi, görevi güneş fazlası olan eve kaydırır.",
+                // the shift is real but its size is capped by the leader's share of the work
+                status: "partial",
+                evidence: format!(
+                    "{day}Ama lider görevi (öneriyi ve onay sertifikasını imzalamak: ≈ {:.0} µs) bloğun toplam CPU işinin yalnızca %{:.3}'idir; bu yüzden kuralın kaydırabildiği iş toplamın {:.4} yüzde puanıdır ve toplam enerjiyi azaltmaz. Ölçülen azalmanın tamamı komite boyutundan gelir. Ölçüm: {} blokluk bir gün boyunca aynı komiteler üzerinde iki kural yan yana (Ed25519 birim maliyetleri bu cihazda: imza {:.0} µs, doğrulama {:.0} µs).",
+                    l.leader_duty_us, l.leader_share_pct, l.work_shift_pp, l.blocks, l.unit.sign_us, l.unit.verify_us
+                ),
+                tag: "ölçüldü",
+            }
+        }
+    });
+
     // ---- overall answer, strictly from the evidence above
     let verdict = match exp {
         None => Verdict { level: "pending", text: format!("Soru henüz cevaplanamaz: mesaj azalması hesaplandı (−%{msg_red:.0}), ancak CPU ve enerji için deney çalıştırılmadı.") },
@@ -373,7 +396,7 @@ pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
             let cpu = r.cpu_reduction_pct.as_ref().map(|c| format!("CPU süresi −%{:.0} ± {:.0}", c.mean, c.ci95)).unwrap_or_else(|| "CPU süresi azaldı".into());
             Verdict {
                 level: "partial",
-                text: format!("Kısmen destekleniyor. Ölçülen: mesaj −%{:.0}, {cpu}, {}. Ölçülemeyen: enerjinin kendisi (RAPL izni yok). Bu yüzden 'daha az enerji tüketir' iddiası henüz kanıtlanmış değildir; CPU süresi yalnızca yaklaşık göstergedir. Güvenlik yalnızca varsayılan saldırgan sınırı ({m}/{n}) içinde PBFT kadar güvenlidir, sınır aşılırsa azalır; gecikme biraz artar.", (1.0 - r.green.messages_per_block / r.pbft.messages_per_block) * 100.0, if r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct { "işlem başarısı korundu" } else { "işlem başarısı düştü" }),
+                text: format!("Kısmen destekleniyor. Ölçülen: mesaj −%{:.0}, {cpu}, {}. Ölçülemeyen: enerjinin kendisi (RAPL izni yok). Bu yüzden 'daha az enerji tüketir' iddiası henüz kanıtlanmış değildir; CPU süresi yalnızca yaklaşık göstergedir. Azalmanın kaynağı komite boyutudur; 'enerji farkındalıklı' lider seçiminin payı ölçüldü ve toplam işin yüzde puanının binde birinden azıdır (Vaat V7). Güvenlik yalnızca varsayılan saldırgan sınırı ({m}/{n}) içinde PBFT kadar güvenlidir, sınır aşılırsa azalır; gecikme biraz artar.", (1.0 - r.green.messages_per_block / r.pbft.messages_per_block) * 100.0, if r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct { "işlem başarısı korundu" } else { "işlem başarısı düştü" }),
             }
         }
         Some(r) => match &r.energy_reduction_pct {
