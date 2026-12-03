@@ -162,6 +162,13 @@ pub fn risk(sim: &Sim, q: &RiskQ, lim: &OpLimits) -> Value {
     snapshot::risk_curve(n, q.m.unwrap_or(m0).min(n))
 }
 
+/// Security tables for the current consensus settings. The exact tables are instant; `with_mc` adds the two Monte Carlo
+/// tables (formula check, unequal stake), which take a fraction of a second natively and a second or two in WebAssembly.
+/// Takes the settings by value so a server can run it without holding the simulation lock.
+pub fn security(cfg: &ConsensusConfig, seed: u64, with_mc: bool) -> Value {
+    serde_json::to_value(gc_core::security::analyse(cfg, seed, with_mc)).unwrap_or(Value::Null)
+}
+
 pub fn consensus_config(sim: &mut Sim, c: ConsensusConfig, lim: &OpLimits) -> OpResult {
     let max_n = lim.max_validators;
     if c.n < 4 || c.n > max_n || !(0.0..0.34).contains(&c.malicious_frac) || c.target_risk <= 0.0 || c.delay_min_ms >= c.delay_max_ms {
@@ -207,6 +214,8 @@ pub struct ExpParams {
     pub seed: u64,
     pub homes: usize,
     pub blocks: usize,
+    /// Scenario of the live simulation: the experiment's day of solar surplus is simulated under the same weather.
+    pub scenario: String,
 }
 
 /// Marks the experiment as running and returns its parameters. Fails if one is already running.
@@ -217,13 +226,15 @@ pub fn exp_begin(sim: &Sim, e: &mut ExpStatus, blocks: Option<usize>, lim: &OpLi
     let blocks = blocks.unwrap_or(10).clamp(2, lim.max_exp_blocks);
     *e = ExpStatus { running: true, progress: 0.0, blocks, started_at: None, result: e.result.take() };
     e.started_at = Some(format!("{} {}", date_label(sim.day), clock(sim.hour())));
-    Ok(ExpParams { cfg: sim.pool.cfg.clone(), seed: sim.seed, homes: sim.homes.len(), blocks })
+    Ok(ExpParams { cfg: sim.pool.cfg.clone(), seed: sim.seed, homes: sim.homes.len(), blocks, scenario: sim.scenarios[sim.scenario].id.to_string() })
 }
 
 /// Runs the experiment (CPU-heavy: call it off the main thread).
 pub fn exp_run(p: &ExpParams, progress: &dyn Fn(f64)) -> ExperimentResult {
     let pool = Pool::new(p.cfg.clone(), p.seed, p.homes);
-    run_experiment(&pool, p.blocks, p.seed, progress)
+    // a day of per-home solar surplus (48 half-hour readings) for the energy-aware leader rule
+    let surplus_day = gc_core::surplus::surplus_day(p.seed, &p.scenario, 48);
+    run_experiment(&pool, p.blocks, p.seed, &surplus_day, progress)
 }
 
 pub fn exp_finish(e: &mut ExpStatus, res: ExperimentResult) {

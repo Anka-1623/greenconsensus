@@ -219,6 +219,23 @@ pub fn emission_note() -> String {
     ))
 }
 
+/// The security limit, with numbers from the exact tables of [`crate::security`] (no sampling: cheap enough for every request).
+fn security_limit(s: &Sim) -> String {
+    let r = crate::security::analyse(&s.pool.cfg, s.seed, false);
+    let design = r.matrix.iter().find(|x| (x.design_pct - r.design_pct).abs() < 0.5);
+    let stress = design
+        .map(|d| d.cells.iter().filter(|c| c.actual_pct > r.design_pct + 0.5 && c.actual_pct < 33.0).map(|c| format!("%{:.0} → {:.1e}", c.actual_pct, c.risk)).collect::<Vec<_>>().join(", "))
+        .unwrap_or_default();
+    let green = r.behaviours.iter().find(|b| b.behaviour == "Sessiz" && b.mode.starts_with("Green"));
+    let spoof = green
+        .and_then(|g| g.e_view_changes_spoofed.map(|sp| format!("Sahte enerji beyanıyla saldırgan her blokta ilk lider seçilirse blok başına ≈ {:.0} görünüm değişikliği (≈ {:.1} sn), hash-rastgele sırada ≈ {:.2}.", sp, g.extra_latency_spoofed_ms.unwrap_or(0.0) / 1000.0, g.e_view_changes_random)))
+        .unwrap_or_default();
+    format!(
+        "Güvenlik taraması (Konsensüs ekranı): k = {} saldırganın en çok %{:.0} olacağı varsayımıyla boyutlanır; gerçek saldırgan daha güçlüyse komite ele geçirme olasılığı artar ({stress}), PBFT ise %33'e kadar güvenlidir. Eşit stake varsayımı gevşerse k büyümelidir (Monte Carlo, Konsensüs ekranında). {spoof} Sessiz, geçersiz imzalı ve çifte oy veren düğümler modellendi; seçimden sonra düğüm ele geçiren uyarlanabilir saldırgan ve ağ bölünmesi modellenmedi.",
+        r.k, r.design_pct
+    )
+}
+
 pub fn limits(s: &Sim) -> Vec<Item> {
     let n = s.pool.cfg.n;
     vec![
@@ -228,6 +245,8 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L4", "varsayım", &[], format!("N = {n} doğrulayıcı simüle edilir; gerçek bir ağ kurulmadı, gerçek elektrik aktarılmadı. Ekipman profilleri seed'li rastgele üretilir.")),
         item("L5", "varsayım", &["K1", "K2"], "CO₂ hesabı bölgeye bağlıdır (AB katsayıları). Yaşam döngüsü salımı toplamlara girmez. Elektrik şebekesi için üretim bazlı ortalama kullanılır, marjinal salım değil."),
         item("L6", "kaynaklı", &["K10", "K9"], "Enerji farkındalıklı doğrulayıcı seçimi ve blockchain tabanlı mikro şebeke pazarları literatürde var; özgünlük iddiası yoktur. Katkı, aynı iş yükünde PBFT ile yan yana ölçülmüş enerji, güvenlik riski ve gecikme ödünleşimidir."),
+        item("L7", "ölçüldü", &[], "Enerji farkındalıklı lider seçimi, bu tasarımda toplam enerjiyi azaltmaz: lider yalnızca öneriyi ve onay sertifikasını imzalar, bu bloğun CPU işinin binde birinden azdır (Vaat V7'deki ölçüm). Deneydeki azalma komite boyutundan (uyarlanabilir k) gelir; bu fikir (komite örnekleme) literatürde bilinir. Enerji farkındalığının anlamlı olması için liderin ya da görev planlamasının daha büyük bir iş payı taşıması gerekir (ör. toplayıcı lider, blok zamanlaması); bu ölçülmedi."),
+        item("L8", "hesaplandı", &[], security_limit(s)),
         item("L9", "ölçüldü", &["K5"], "Referans, mesajı n² ile büyüyen klasik PBFT referansıdır; bu referansa karşı herhangi bir küçük komite kazanır. Modern doğrusal BFT protokolleri (HotStuff gibi) oyları lider üzerinden topladığı için blok başına çok daha az mesaj gönderir; GreenConsensus mesaj avantajı bu referansta yoktur (Vaat V8). CPU karşılaştırması imza şemasına bağlıdır: Ed25519 imzaları toplanamadığından doğrusal protokol de q imza doğrular; toplu imza (BLS) için yalnızca bir model (varsayım) var, pairing maliyeti ölçülmedi. GreenConsensus CPU azalması, sertifikanın komite dışındaki düğümlerce doğrulanması dahil edildiğinde daha küçüktür."),
     ]
 }
@@ -359,6 +378,28 @@ pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
     });
 
     promise.push(match exp {
+        None => Row { id: "V7", promise: "Enerji farkındalıklı lider seçimi, görevi güneş fazlası olan eve kaydırır.", status: "pending", evidence: "Deney çalıştırılmadı.".into(), tag: "ölçüldü" },
+        Some(r) => {
+            let l = &r.leader;
+            let day = match (l.aware_on_surplus_day_pct, l.random_on_surplus_day_pct) {
+                (Some(a), Some(b)) => format!("Güneş fazlasının olduğu bloklarda lider fazlası olan evde: enerji farkındalıklı kural %{a:.0}, rastgele dürüst üye %{b:.0}. "),
+                _ => "Bu deneyde hiçbir blokta güneş fazlası yoktu. ".to_string(),
+            };
+            Row {
+                id: "V7",
+                promise: "Enerji farkındalıklı lider seçimi, görevi güneş fazlası olan eve kaydırır.",
+                // the shift is real but its size is capped by the leader's share of the work
+                status: "partial",
+                evidence: format!(
+                    "{day}Ama lider görevi (öneriyi ve onay sertifikasını imzalamak: ≈ {:.0} µs) bloğun toplam CPU işinin yalnızca %{:.3}'idir; bu yüzden kuralın kaydırabildiği iş toplamın {:.4} yüzde puanıdır ve toplam enerjiyi azaltmaz. Ölçülen azalmanın tamamı komite boyutundan gelir. Ölçüm: {} blokluk bir gün boyunca aynı komiteler üzerinde iki kural yan yana (Ed25519 birim maliyetleri bu cihazda: imza {:.0} µs, doğrulama {:.0} µs).",
+                    l.leader_duty_us, l.leader_share_pct, l.work_shift_pp, l.blocks, l.unit.sign_us, l.unit.verify_us
+                ),
+                tag: "ölçüldü",
+            }
+        }
+    });
+
+    promise.push(match exp {
         None => Row { id: "V8", promise: "Avantaj, daha adil bir referansa (doğrusal BFT) karşı da sürer.", status: "pending", evidence: "Deney çalıştırılmadı.".into(), tag: "ölçüldü" },
         Some(r) => {
             let b = &r.baselines;
@@ -400,7 +441,7 @@ pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
             };
             Verdict {
                 level: "partial",
-                text: format!("Kısmen destekleniyor. Ölçülen: mesaj −%{:.0}, {cpu}, {}. Ölçülemeyen: enerjinin kendisi (RAPL izni yok). Bu yüzden 'daha az enerji tüketir' iddiası henüz kanıtlanmış değildir; CPU süresi yalnızca yaklaşık göstergedir. Referans n² mesajlı PBFT referansıdır; lider-merkezli doğrusal bir BFT blok başına çok daha az mesaj gönderir (Vaat V8). Güvenlik yalnızca varsayılan saldırgan sınırı ({m}/{n}) içinde PBFT kadar güvenlidir, sınır aşılırsa azalır; gecikme biraz artar.", (1.0 - r.green.messages_per_block / r.pbft.messages_per_block) * 100.0, if r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct { "işlem başarısı korundu" } else { "işlem başarısı düştü" }),
+                text: format!("Kısmen destekleniyor. Ölçülen: mesaj −%{:.0}, {cpu}, {}. Ölçülemeyen: enerjinin kendisi (RAPL izni yok). Bu yüzden 'daha az enerji tüketir' iddiası henüz kanıtlanmış değildir; CPU süresi yalnızca yaklaşık göstergedir. Azalmanın kaynağı komite boyutudur; 'enerji farkındalıklı' lider seçiminin payı ölçüldü ve toplam işin yüzde puanının binde birinden azıdır (Vaat V7). Referans n² mesajlı PBFT referansıdır; lider-merkezli doğrusal bir BFT blok başına çok daha az mesaj gönderir (Vaat V8). Güvenlik yalnızca varsayılan saldırgan sınırı ({m}/{n}) içinde PBFT kadar güvenlidir, sınır aşılırsa azalır; gecikme biraz artar.", (1.0 - r.green.messages_per_block / r.pbft.messages_per_block) * 100.0, if r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct { "işlem başarısı korundu" } else { "işlem başarısı düştü" }),
             }
         }
         Some(r) => match &r.energy_reduction_pct {

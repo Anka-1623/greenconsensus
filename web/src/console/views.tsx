@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, cityCtl, post, scenarios, useHistory } from '../api'
 import { clock, kw, kwh, n, pct, sci, short } from '../format'
 import { LineChart } from '../ui/LineChart'
-import type { Building, ExpStatus, Pick, Sample, Snapshot, Tx } from '../types'
+import type { Building, ExpStatus, LeaderAblation, Pick, Sample, Snapshot, Tx } from '../types'
 import { LOCAL } from '../engine/local'
 import { apiFetch, openReport } from '../session'
+import { SecurityPanel } from './SecurityPanel'
 import { BaselinesPanel } from './BaselinesPanel'
 
 const COL = { solar: 'var(--v-solar)', wind: 'var(--v-wind)', green: 'var(--v-green)', grid: 'var(--v-grid)', load: 'var(--v-load)' }
@@ -296,6 +297,28 @@ export function SharingView({ snap, onSelect, top }: { snap: Snapshot; onSelect:
 }
 
 /* ---------------- Konsensüs ---------------- */
+/** The energy-aware leader rule measured against a random honest leader on the same committees. */
+function LeaderAblationPanel({ l }: { l: LeaderAblation }) {
+  const day = l.aware_on_surplus_day_pct != null && l.random_on_surplus_day_pct != null
+  return (
+    <div style={{ marginTop: 12 }}>
+      <h3 style={{ margin: '4px 0' }}>Enerji farkındalıklı lider seçimi: tek başına etkisi <span className="pill meas">ölçüldü</span></h3>
+      <table>
+        <thead><tr><th>Ölçü</th><th>Enerji farkındalıklı lider</th><th>Rastgele dürüst lider</th></tr></thead>
+        <tbody>
+          <tr><td>Lider güneş fazlası olan evde (tüm bloklar)</td><td>%{n(l.aware_on_surplus_pct, 1)}</td><td>%{n(l.random_on_surplus_pct, 1)}</td></tr>
+          {day && <tr><td>Aynı, yalnız fazla olan bloklarda (gündüz, {l.surplus_blocks}/{l.blocks})</td><td className="ok">%{n(l.aware_on_surplus_day_pct!, 0)}</td><td>%{n(l.random_on_surplus_day_pct!, 0)}</td></tr>}
+          <tr><td>Lider görevi (2 imza + sertifika özeti)</td><td colSpan={2}>≈ {n(l.leader_duty_us, 0)} µs/blok = Green bloğunun CPU işinin %{n(l.leader_share_pct, 3)}'i</td></tr>
+          <tr><td>Kuralın kaydırdığı iş (toplam işin)</td><td colSpan={2} className="am">{n(l.work_shift_pp, 4)} yüzde puanı</td></tr>
+        </tbody>
+      </table>
+      <div className="note" style={{ marginTop: 6 }}>
+        Sonuç: kural görevi gündüz güneş fazlası olan eve kaydırır, ama lider görevi çok küçük olduğundan <b>toplam enerjiyi azaltmaz</b>. Yukarıdaki azalmanın tamamı komite boyutundan gelir; bu bilinen bir fikirdir (komite örnekleme). {l.blocks} blokluk bir simüle günde, aynı komiteler üzerinde iki kural yan yana; Ed25519 imza maliyeti bu cihazda {n(l.unit.sign_us, 0)} µs.
+      </div>
+    </div>
+  )
+}
+
 interface RiskPt { k: number; p: number; msgs: number }
 export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode }) {
   const c = snap.consensus
@@ -396,6 +419,7 @@ export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode })
             <tr><td>Onaylanan blok</td><td>{R ? pct(R.pbft.finalized_pct) : '—'}</td><td>{R ? pct(R.green.finalized_pct) : '—'}</td><td>—</td><td>{R ? <span className="pill meas">sayıldı</span> : <span className="pill wait">deney çalıştırılınca</span>}</td></tr>
           </tbody>
         </table>
+        {R && <LeaderAblationPanel l={R.leader} />}
         {R && <BaselinesPanel r={R} />}
         {LOCAL && (
           <div className="note" style={{ marginTop: 8 }}>
@@ -410,6 +434,7 @@ export function ConsensusView({ snap, top }: { snap: Snapshot; top: ReactNode })
           {' '}GreenConsensus'ta sertifikanın komite dışındaki düğümlere ek bir ağ adımıyla gitmesi gecikmeyi biraz artırır; bu bir ödünleşimdir ve gizlenmez. Ölçüm tek bilgisayarda yapılır, gerçek dağıtık ağı temsil etmez.
         </div>
       </Panel>
+      <SecurityPanel />
     </main>
   )
 }
