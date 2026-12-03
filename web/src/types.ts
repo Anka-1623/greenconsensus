@@ -522,3 +522,31 @@ export interface SharingImpact {
   grid_factor_g_per_kwh: number
   notes: string[]
 }
+
+/** Simulated weather and generation against real PVGIS data (GET /api/analysis/validation). */
+export interface Validation {
+  real: {
+    source: string
+    url: string
+    retrieved: string
+    window: string
+    years: number[]
+    days: number
+    yield_mean: number
+    yield_p10: number
+    yield_p50: number
+    yield_p90: number
+    yield_top_decile_mean: number
+    yield_max: number
+    t_mean_c: number
+    t_range_c: number
+    ws10_mean_ms: number
+    ws10_max_ms: number
+    wind_cf_115: number
+    wind_cf_140: number
+  }
+  scenarios: { id: string; name: string; yield_mean: number; yield_sd: number; real_percentile: number; t_mean_c: number; t_range_c: number; wind_mean_ms: number; wind_cf: number }[]
+  clear_profile: { sim_w: number[]; real_w: number[]; corr: number; nrmse_pct: number; peak_w_sim: number; peak_w_real: number; peak_hour_sim: number; peak_hour_real: number; yield_sim: number; yield_real: number }
+  findings: { id: string; text: string; status: 'ok' | 'partial' | 'fail' | 'unvalidated' }[]
+  notes: string[]
+}

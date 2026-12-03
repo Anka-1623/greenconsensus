@@ -174,6 +174,11 @@ pub fn sharing_impact(seed: u64, scenario: &str) -> Value {
     serde_json::to_value(gc_core::counterfactual::sharing_impact(seed, scenario)).unwrap_or(Value::Null)
 }
 
+/// Simulated weather and generation against real PVGIS data (a few milliseconds; the data is embedded).
+pub fn validation(seed: u64) -> Value {
+    serde_json::to_value(gc_core::validation::validate(seed)).unwrap_or(Value::Null)
+}
+
 pub fn consensus_config(sim: &mut Sim, c: ConsensusConfig, lim: &OpLimits) -> OpResult {
     let max_n = lim.max_validators;
     if c.n < 4 || c.n > max_n || !(0.0..0.34).contains(&c.malicious_frac) || c.target_risk <= 0.0 || c.delay_min_ms >= c.delay_max_ms {

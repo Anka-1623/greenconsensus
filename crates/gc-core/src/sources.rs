@@ -118,6 +118,13 @@ pub const REFERENCES: &[Reference] = &[
         used: "Enerji farkındalıklı doğrulayıcı seçimi akıllı şebeke bağlamında önceden önerilmiş (yazarlar doğrulayıcı enerjisinde %18 düşüş bildiriyor; yazar iddiası, doğrulamadık). Bu yüzden özgünlük iddiası yapılmaz.",
         checked: "Yalnızca arama sonucu özeti görüldü; tam metin okunmadı.",
     },
+    Reference {
+        id: "K11",
+        cite: "European Commission, Joint Research Centre. PVGIS 5.2: hourly PV power, air temperature and 10 m wind (seriescalc), radiation database SARAH2, meteorology ERA5. Ankara (39,93 N, 32,86 E), 2015-2020.",
+        url: "https://re.jrc.ec.europa.eu/pvg_tools/en/",
+        used: "Simüle PV üretimini, sıcaklığı ve rüzgârı gerçek veriyle karşılaştırmak (Doğrulama paneli, data/pvgis-ankara-summary.json): 1 kWp, 30° eğim, güney, %14 kayıp; 12 Kasım - 12 Aralık, 186 gün.",
+        checked: "API yanıtı bu çalışmada alındı (2 Aralık 2026) ve türetilmiş özet olarak kaydedildi (scripts/fetch_pvgis.py); ham saatlik seri depoda yok. Veri lisansı ve atıf koşulları tam okunmadı.",
+    },
 ];
 
 pub fn reference(id: &str) -> Option<&'static Reference> {
@@ -236,6 +243,20 @@ fn security_limit(s: &Sim) -> String {
     )
 }
 
+/// What the comparison with real data found, in one sentence each (numbers from [`crate::validation`]).
+fn validation_limit(s: &Sim) -> String {
+    let v = crate::validation::validate(s.seed);
+    let c = v.scenarios.iter().find(|r| r.id == "clear");
+    let (p, r) = (&v.clear_profile, &v.real);
+    let wind = c.map(|c| format!("rüzgâr senaryoları ortalama {:.1} m/s varsayar (açık gün kapasite faktörü %{:.0}), gerçek ERA5 10 m rüzgârıyla aynı türbin eğrisinde %{:.1}: rüzgâr üretimi kat kat fazladır", c.wind_mean_ms, c.wind_cf * 100.0, r.wind_cf_115 * 100.0)).unwrap_or_default();
+    let temp = c.map(|c| format!("açık/bulutlu senaryolar gerçek Kasım ortalamasından ({:.1} °C) {:.0} K kadar sıcaktır", r.t_mean_c, c.t_mean_c - r.t_mean_c)).unwrap_or_default();
+    format!(
+        "Gerçek veriyle doğrulama (PVGIS, Ankara, 12 Kasım - 12 Aralık 2015-2020; Doğrulama paneli): PV iyi uyuyor (açık gün verimi gerçekteki en açık günlere göre {:+.0}%, saatlik profil korelasyonu {:.3}); {temp}; {wind}. Ev ve bina yük profilleri doğrulanmadı (veri bulunamadı). Model bu karşılaştırmaya göre ayarlanmadı.",
+        (p.yield_sim / p.yield_real - 1.0) * 100.0,
+        p.corr
+    )
+}
+
 pub fn limits(s: &Sim) -> Vec<Item> {
     let n = s.pool.cfg.n;
     vec![
@@ -249,6 +270,7 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L8", "hesaplandı", &[], security_limit(s)),
         item("L9", "ölçüldü", &["K5"], "Referans, mesajı n² ile büyüyen klasik PBFT referansıdır; bu referansa karşı herhangi bir küçük komite kazanır. Modern doğrusal BFT protokolleri (HotStuff gibi) oyları lider üzerinden topladığı için blok başına çok daha az mesaj gönderir; GreenConsensus mesaj avantajı bu referansta yoktur (Vaat V8). CPU karşılaştırması imza şemasına bağlıdır: Ed25519 imzaları toplanamadığından doğrusal protokol de q imza doğrular; toplu imza (BLS) için yalnızca bir model (varsayım) var, pairing maliyeti ölçülmedi. GreenConsensus CPU azalması, sertifikanın komite dışındaki düğümlerce doğrulanması dahil edildiğinde daha küçüktür."),
         item("L10", "hesaplandı", &["K1", "K2"], "Enerji paylaşımının faydası paylaşımsız bir karşı-senaryoyla ölçülür (Enerji paylaşımı ekranı, aynı gün iki kez simüle edilir): paylaşım şebekeyle alışverişi ve zirve çekişi azaltır, kendine yeterliliği artırır, ama üretim ve yük aynı kaldığından enerji tasarrufu getirmez ve hat kayıplarını artırır. Bu yüzden önlenen CO₂ yalnızca ithal edilmeyen kWh sayıldığında görünür; net (ithalat − ihracat, bataryada kalan düzeltilmiş) kazanç kayıplardan ibarettir ve sıfıra yakındır. Parasal fayda hesaplanmadı (tarife yok)."),
+        item("L11", "hesaplandı", &["K11"], validation_limit(s)),
     ]
 }
 

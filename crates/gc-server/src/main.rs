@@ -159,6 +159,11 @@ async fn sharing_analysis(Sess(sess): Sess, Query(q): Query<ShareQ>) -> Response
     }
 }
 
+async fn validation(Sess(sess): Sess) -> Json<Value> {
+    let seed = lock(&sess.sim).seed;
+    Json(ops::validation(seed))
+}
+
 async fn cons_config(State(app): S, Sess(sess): Sess, Json(c): Json<ConsensusConfig>) -> Response {
     reply(ops::consensus_config(&mut lock(&sess.sim), c, &app.reg.limits.ops()))
 }
@@ -244,6 +249,7 @@ fn build_router(app: Arc<App>, web_dist: &str, cors_origin: Option<&str>) -> Rou
         .route("/api/consensus/risk", get(risk))
         .route("/api/security", get(security))
         .route("/api/analysis/sharing", get(sharing_analysis))
+        .route("/api/analysis/validation", get(validation))
         .route("/api/consensus/config", post(cons_config))
         .route("/api/consensus/experiment", get(exp_status).post(exp_start))
         .route("/api/project", get(project))

@@ -620,6 +620,40 @@ fn summary(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec<u
     p.promises(&pr.promise);
     p.h2("CO₂ yöntemi ve katsayılar · bölge: AB (EU-27)");
     p.emission_table(&pr);
+    // simulated weather and generation against real data (PVGIS)
+    let val = gc_core::validation::validate(s.seed);
+    p.h2("Gerçek veriyle doğrulama (PVGIS, Ankara)");
+    p.para(&format!(
+        "Simüle hava ve üretim, PVGIS'in {} yıllarına ait {} günlük gerçek verisiyle ({}) karşılaştırıldı. Model bu karşılaştırmaya göre ayarlanmadı; sapmalar olduğu gibi yazılır.",
+        val.real.years.iter().map(|y| y.to_string()).collect::<Vec<_>>().join("–"),
+        val.real.days,
+        val.real.window
+    ));
+    let rows: Vec<Vec<String>> = val
+        .scenarios
+        .iter()
+        .map(|r| {
+            vec![
+                r.name.clone(),
+                format!("{} ± {}", tr(r.yield_mean, 2), tr(r.yield_sd, 2)),
+                format!("%{}", tr(r.real_percentile, 0)),
+                format!("{} °C", tr(r.t_mean_c, 1)),
+                format!("{} m/s · %{}", tr(r.wind_mean_ms, 1), tr(r.wind_cf * 100.0, 0)),
+            ]
+        })
+        .collect();
+    p.table(&[("Senaryo", 56.0), ("PV (kWh/kWp/gün)", 42.0), ("Gerçek dağılımda", 34.0), ("Sıcaklık", 26.0), ("Rüzgâr · kapasite faktörü", 40.0)], &rows);
+    p.para(&format!(
+        "Gerçek: PV {} kWh/kWp/gün (en açık %10: {}), sıcaklık {} °C, 10 m rüzgâr {} m/s ve türbin eğrisinde kapasite faktörü %{}.",
+        tr(val.real.yield_mean, 2),
+        tr(val.real.yield_top_decile_mean, 2),
+        tr(val.real.t_mean_c, 1),
+        tr(val.real.ws10_mean_ms, 1),
+        tr(val.real.wind_cf_115 * 100.0, 1)
+    ));
+    for f in &val.findings {
+        p.para(&format!("[{}] {}", f.id, f.text));
+    }
     p.h2("Sınırlar");
     p.items(&pr.limits);
     let ids: Vec<&str> = pr.references.iter().map(|r| r.id).collect();
