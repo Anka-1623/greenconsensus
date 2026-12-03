@@ -6,12 +6,16 @@
 //! CPU energy read from RAPL counters when the OS allows it.
 
 pub mod city;
+pub mod counterfactual;
 pub mod consensus;
 pub mod ledger;
+pub mod linear;
 pub mod rapl;
 pub mod sim;
 pub mod sources;
+pub mod security;
 pub mod spec;
+pub mod surplus;
 pub mod validation;
 pub mod weather;
 

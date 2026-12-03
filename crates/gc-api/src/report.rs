@@ -376,6 +376,33 @@ fn daily(s: &Sim, stamp: &str) -> Result<Vec<u8>, String> {
         &rows,
     );
     p.para("Üretim, tüketim ve şebeke sütunları kWh'tir. Verdi/Aldı: evler arası ve tesislerden gelen paylaşım (teslim edilen enerji).");
+    // paired counterfactual: the same day with community sharing off
+    let sh = gc_core::counterfactual::sharing_impact(s.seed, s.scenarios[s.scenario].id);
+    p.h2("Paylaşımın etkisi (eşleşmiş karşı-senaryo)");
+    p.para(&format!(
+        "Aynı tohum, hava ({}), evler, cihazlar ve seferler; tek fark topluluk paylaşımının kapalı olması (komşuya aktarım ve topluluk bataryası yok, herkes yalnızca şebekeyle alışveriş eder). \
+         Bir simüle gün. Üretim ve yük iki kolda aynıdır.",
+        sh.scenario_name
+    ));
+    let delta = |a: f64, b: f64| format!("{:+}%", ((b / a.max(1e-9) - 1.0) * 100.0).round() as i64);
+    p.table(
+        &[("Gün boyunca", 60.0), ("Paylaşımsız", 40.0), ("Paylaşımlı", 40.0), ("Fark", 30.0)],
+        &[
+            vec!["Şebekeden alınan (kWh)".into(), tr(sh.without.import_kwh, 0), tr(sh.with.import_kwh, 0), delta(sh.without.import_kwh, sh.with.import_kwh)],
+            vec!["Şebekeye verilen (kWh)".into(), tr(sh.without.export_kwh, 0), tr(sh.with.export_kwh, 0), delta(sh.without.export_kwh, sh.with.export_kwh)],
+            vec!["Topluluk içi teslim (kWh)".into(), tr(sh.without.shared_kwh, 0), tr(sh.with.shared_kwh, 0), "—".into()],
+            vec!["Kendine yeterlilik".into(), format!("%{}", tr(sh.without.self_sufficiency_pct, 0)), format!("%{}", tr(sh.with.self_sufficiency_pct, 0)), "—".into()],
+            vec!["Hat ve trafo kaybı (kWh)".into(), tr(sh.without.loss_kwh, 1), tr(sh.with.loss_kwh, 1), delta(sh.without.loss_kwh, sh.with.loss_kwh)],
+            vec!["Zirve şebekeden çekiş (kW)".into(), tr(sh.without.peak_import_kw, 0), tr(sh.with.peak_import_kw, 0), delta(sh.without.peak_import_kw, sh.with.peak_import_kw)],
+        ],
+    );
+    p.para(&format!(
+        "CO₂ ({} g/kWh): alınmayan ithalat sayılırsa {} kg önlenmiş görünür (platformun sayma biçimi); net görünümde (ithalat − ihracat, bataryada kalan enerji düzeltilmiş) fark {} kg. Üretim ve yük aynı olduğundan net fark yalnızca kayıplardır ve paylaşım \
+         kayıpları artırır; yani paylaşımın değeri enerji tasarrufu değil, şebeke ile alışverişi ve zirve çekişi azaltmaktır. Para hesaplanmadı (tarife yok).",
+        tr(sh.grid_factor_g_per_kwh, 1),
+        tr(sh.co2_imports_avoided_kg, 0),
+        tr(sh.co2_net_kg, 1)
+    ));
     p.h2("Trafo ve kayıt defteri");
     let (ok, bad) = s.ledger.verify();
     let tr_kva = (s.import_kw - s.export_kw).abs() / 0.95;
@@ -434,6 +461,50 @@ fn consensus(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec
         })
         .collect();
     p.table(&[("Komite", 46.0), ("Başarısızlık olasılığı", 50.0), ("Mesaj / blok (model)", 50.0), ("PBFT'ye göre azalma", 40.0)], &rows);
+    // security tables (exact; the Monte Carlo tables are in the console)
+    let sec = gc_core::security::analyse(&s.pool.cfg, s.seed, false);
+    p.h2("Güvenlik taraması: tasarım varsayımı ve gerçek saldırgan");
+    p.para(&format!(
+        "Komite, saldırganın en çok verilen payda olacağı varsayımıyla boyutlanır. Gerçek saldırgan daha güçlüyse komitenin ele geçirilme olasılığı (en az ⌈k/3⌉ saldırgan) artar; \
+         PBFT ise saldırgan %33'ten azsa güvenlidir. Hedef risk ≤ {:e}. Hipergeometrik, hesaplandı.",
+        sec.target_risk
+    ));
+    let cols: Vec<String> = sec.matrix[0].cells.iter().map(|c| format!("gerçek %{}", tr(c.actual_pct, 0))).collect();
+    let rows: Vec<Vec<String>> = sec
+        .matrix
+        .iter()
+        .map(|r| {
+            let mut v = vec![format!("≤ %{} (k = {})", tr(r.design_pct, 0), r.k)];
+            v.extend(r.cells.iter().map(|c| if c.risk == 0.0 { "0".to_string() } else { format!("{:.1e}", c.risk) }));
+            v
+        })
+        .collect();
+    let mut head: Vec<(&str, f32)> = vec![("Tasarım varsayımı", 46.0)];
+    head.extend(cols.iter().map(|c| (c.as_str(), 25.0)));
+    p.table(&head, &rows);
+    p.h2("Saldırgan davranışı ve lider kuralı");
+    p.para(&format!(
+        "Önceki modelde yalnız sessiz düğüm vardı. Geçersiz imza ve çifte oy (iki çelişkili imzalı oy) dürüst düğümlere boşa doğrulama yaptırır. Lider çökerse görünüm değişikliği gerekir \
+         (zaman aşımı {} ms). Enerji farkındalıklı kural lideri herkese açık güneş fazlası sayılarından seçer: saldırgan beyanını en büyük yaparsa her blokta ilk o seçilir ve komitedeki her \
+         saldırgan bir görünüm değişikliği harcatır; hash-rastgele sırada beklenen değer yalnızca b/(h+1). Maliyetler sayılır, zamanlanmaz.",
+        tr(sec.timeout_ms, 0)
+    ));
+    let rows: Vec<Vec<String>> = sec
+        .behaviours
+        .iter()
+        .filter(|b| b.mode.starts_with("Green") && b.behaviour != "Saldırgan yok (temiz)")
+        .map(|b| {
+            vec![
+                b.behaviour.to_string(),
+                format!("%{}", tr(b.finalized_pct, 1)),
+                tr(b.e_verifications, 0),
+                tr(b.wasted_verifications, 0),
+                tr(b.e_view_changes_random, 2),
+                b.e_view_changes_spoofed.map(|v| tr(v, 1)).unwrap_or_else(|| "—".into()),
+            ]
+        })
+        .collect();
+    p.table(&[("Davranış (Green komitesi)", 56.0), ("Blok onayı", 26.0), ("Doğrulama/blok", 32.0), ("Boşa doğrulama", 30.0), ("Görünüm değ. (rastgele)", 30.0), ("(sahte beyan)", 24.0)], &rows);
     p.h2("Ölçülen deney");
     match exp {
         None => p.para("Deney henüz çalıştırılmadı. Konsensüs ekranındaki 'Deneyi çalıştır' düğmesi aynı iş yükünü iki yöntemde Ed25519 imzalarıyla çalıştırır."),
@@ -452,6 +523,66 @@ fn consensus(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec
             let c1 = format!("PBFT (n={})", e.n);
             let c2 = format!("GreenConsensus (k={})", e.k);
             p.table(&[("Metrik", 70.0), (&c1, 58.0), (&c2, 58.0)], &rows);
+            let l = &e.leader;
+            p.h2("Enerji farkındalıklı lider seçimi (ablasyon)");
+            p.para(&format!(
+                "Aynı komiteler üzerinde iki lider kuralı yan yana: enerji farkındalıklı (güneş fazlası en yüksek evdeki dürüst üye) ve hash'ten rastgele dürüst üye. \
+                 {} blok, bir simüle gün boyunca eşit aralıklı. Her iki kural da yalnızca komite içinden seçer; güvenlik aynıdır."
+                , l.blocks
+            ));
+            let pc = |v: Option<f64>| v.map(|x| format!("%{}", tr(x, 0))).unwrap_or_else(|| "—".into());
+            p.table(
+                &[("Ölçü", 92.0), ("Enerji farkındalıklı", 50.0), ("Rastgele", 40.0)],
+                &[
+                    vec!["Lider güneş fazlası olan evde (tüm bloklar)".into(), format!("%{}", tr(l.aware_on_surplus_pct, 1)), format!("%{}", tr(l.random_on_surplus_pct, 1))],
+                    vec!["Lider güneş fazlası olan evde (yalnız fazla olan bloklar)".into(), pc(l.aware_on_surplus_day_pct), pc(l.random_on_surplus_day_pct)],
+                ],
+            );
+            p.para(&format!(
+                "Lider görevi: öneriyi imzalamak ve onay sertifikasını toplayıp imzalamak (≈ {} µs; imza {} µs, sertifika özeti {} µs, bu cihazda ölçüldü). Bu, Green bloğunun toplam CPU işinin %{}'idir. \
+                 Kuralın güneş fazlasına kaydırabildiği iş toplamın {} yüzde puanıdır: enerji farkındalıklı lider seçimi toplam enerjiyi azaltmaz, azalmanın tamamı komite boyutundan gelir.",
+                tr(l.leader_duty_us, 0),
+                tr(l.unit.sign_us, 0),
+                tr(l.unit.hash_us, 1),
+                tr(l.leader_share_pct, 3),
+                tr(l.work_shift_pp, 4)
+            ));
+            let b = &e.baselines;
+            let l = &b.linear;
+            p.h2("Daha adil referanslar: sertifika doğrulaması ve doğrusal BFT");
+            p.para(
+                "PBFT referansı mesajı n² ile büyür; bu yüzden her küçük komite ona karşı kazanır. İki düzeltme: (1) komite dışındaki düğümler bloğu kabul etmeden önce onay sertifikasını (q Ed25519 imzası) \
+                 doğrular, bu iş ana tabloda yoktu; (2) lider üzerinden oy toplayan doğrusal bir BFT (HotStuff tarzı, 3 aşama, gerçek Ed25519, dürüst lider) referans olarak eklendi."
+            );
+            let red = |a: f64, x: f64| format!("{}%{}", if x <= a { "−" } else { "+" }, tr(((1.0 - x / a) * 100.0).abs(), 0));
+            p.table(
+                &[("Blok başına", 50.0), ("PBFT", 34.0), ("Green (komite içi)", 38.0), ("Green + sertifika", 38.0), ("Doğrusal BFT", 34.0)],
+                &[
+                    vec!["Mesaj".into(), tr(e.pbft.messages_per_block, 0), tr(e.green.messages_per_block, 0), tr(e.green.messages_per_block, 0), tr(l.messages_per_block, 0)],
+                    vec!["İmza doğrulama".into(), tr(e.pbft.verifications_per_block, 0), tr(e.green.verifications_per_block, 0), tr(b.green_with_cert_verifications_per_block, 0), tr(l.verifications_per_block, 0)],
+                    vec![
+                        "CPU süresi (ms)".into(),
+                        tr(e.pbft.cpu_ms_per_block, 1),
+                        format!("{} ({})", tr(e.green.cpu_ms_per_block, 1), red(e.pbft.cpu_ms_per_block, e.green.cpu_ms_per_block)),
+                        format!("{} ({})", tr(b.green_with_cert_cpu_ms_per_block, 1), red(e.pbft.cpu_ms_per_block, b.green_with_cert_cpu_ms_per_block)),
+                        format!("{} ({})", tr(l.cpu_ms_per_block, 1), red(e.pbft.cpu_ms_per_block, l.cpu_ms_per_block)),
+                    ],
+                    vec!["Gecikme (ort., ms)".into(), tr(e.pbft.latency_ms_mean, 0), tr(e.green.latency_ms_mean, 0), tr(e.green.latency_ms_mean, 0), tr(l.latency_ms_mean, 0)],
+                ],
+            );
+            let rows: Vec<Vec<String>> = b
+                .aggregate
+                .iter()
+                .map(|a| vec![format!("{}× Ed25519", tr(a.units, 0)), tr(a.verification_units, 0), format!("{:+}%", a.vs_green_pct.round() as i64), format!("{:+}%", a.vs_pbft_pct.round() as i64), format!("%{}", tr(a.leader_share_pct, 2))])
+                .collect();
+            p.para("Toplu imza (BLS) modeli: pairing maliyeti ölçülmedi, Ed25519'un 10–30 katı bir VARSAYIMDIR. Sonuç bu faktöre bağlıdır.");
+            p.table(&[("Toplu doğrulama maliyeti", 52.0), ("Doğrulama (Ed25519 eşdeğeri)", 52.0), ("Green'e göre", 30.0), ("PBFT'ye göre", 30.0), ("Lider payı", 24.0)], &rows);
+            p.para(&format!(
+                "Sonuç: sertifika doğrulaması dahil Green CPU azalması {}; mesajda doğrusal protokol Green'den ≈ {} kat azdır. Green'in avantajı klasik PBFT referansına göredir; \
+                 komite fikri doğrusal bir protokolle birleştirilebilir (ölçülmedi).",
+                b.green_with_cert_reduction_pct.as_ref().map(|c| format!("−%{} ± {}", tr(c.mean, 1), tr(c.ci95, 1))).unwrap_or_else(|| "ölçülemedi".into()),
+                tr(e.green.messages_per_block / l.messages_per_block.max(1.0), 0)
+            ));
             p.para(&format!(
                 "{} blok, blok başına {} işlem, imza: {}. RAPL: {}{}. {}",
                 e.blocks,
