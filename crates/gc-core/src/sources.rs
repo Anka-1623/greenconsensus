@@ -247,6 +247,7 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L6", "kaynaklı", &["K10", "K9"], "Enerji farkındalıklı doğrulayıcı seçimi ve blockchain tabanlı mikro şebeke pazarları literatürde var; özgünlük iddiası yoktur. Katkı, aynı iş yükünde PBFT ile yan yana ölçülmüş enerji, güvenlik riski ve gecikme ödünleşimidir."),
         item("L7", "ölçüldü", &[], "Enerji farkındalıklı lider seçimi, bu tasarımda toplam enerjiyi azaltmaz: lider yalnızca öneriyi ve onay sertifikasını imzalar, bu bloğun CPU işinin binde birinden azdır (Vaat V7'deki ölçüm). Deneydeki azalma komite boyutundan (uyarlanabilir k) gelir; bu fikir (komite örnekleme) literatürde bilinir. Enerji farkındalığının anlamlı olması için liderin ya da görev planlamasının daha büyük bir iş payı taşıması gerekir (ör. toplayıcı lider, blok zamanlaması); bu ölçülmedi."),
         item("L8", "hesaplandı", &[], security_limit(s)),
+        item("L9", "ölçüldü", &["K5"], "Referans, mesajı n² ile büyüyen klasik PBFT referansıdır; bu referansa karşı herhangi bir küçük komite kazanır. Modern doğrusal BFT protokolleri (HotStuff gibi) oyları lider üzerinden topladığı için blok başına çok daha az mesaj gönderir; GreenConsensus mesaj avantajı bu referansta yoktur (Vaat V8). CPU karşılaştırması imza şemasına bağlıdır: Ed25519 imzaları toplanamadığından doğrusal protokol de q imza doğrular; toplu imza (BLS) için yalnızca bir model (varsayım) var, pairing maliyeti ölçülmedi. GreenConsensus CPU azalması, sertifikanın komite dışındaki düğümlerce doğrulanması dahil edildiğinde daha küçüktür."),
     ]
 }
 
@@ -316,7 +317,16 @@ pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
                     id: "V3",
                     promise: "CPU işi (süre) azalır.",
                     status: if st.mean - st.ci95 > 0.0 { "ok" } else { "partial" },
-                    evidence: format!("{a:.1} → {b:.1} ms/blok: −%{:.1} ± {:.1} (%95 güven aralığı, {} eşleşmiş blok kümesi, sıra dönüşümlü).", st.mean, st.ci95, st.n),
+                    evidence: format!(
+                        "{a:.1} → {b:.1} ms/blok: −%{:.1} ± {:.1} (%95 güven aralığı, {} eşleşmiş blok kümesi, sıra dönüşümlü). Komite dışındaki düğümlerin sertifikayı doğrulaması (q imza/düğüm) dahil edilirse: {}.",
+                        st.mean,
+                        st.ci95,
+                        st.n,
+                        match &r.baselines.green_with_cert_reduction_pct {
+                            Some(c) => format!("−%{:.1} ± {:.1} ({:.1} ms/blok)", c.mean, c.ci95, r.baselines.green_with_cert_cpu_ms_per_block),
+                            None => "ölçülemedi".to_string(),
+                        }
+                    ),
                     tag: "ölçüldü",
                 },
                 None => Row { id: "V3", promise: "CPU işi (süre) azalır.", status: "partial", evidence: format!("{a:.1} → {b:.1} ms/blok; güven aralığı için en az 4 blok gerekir."), tag: "ölçüldü" },
@@ -389,14 +399,49 @@ pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
         }
     });
 
+    promise.push(match exp {
+        None => Row { id: "V8", promise: "Avantaj, daha adil bir referansa (doğrusal BFT) karşı da sürer.", status: "pending", evidence: "Deney çalıştırılmadı.".into(), tag: "ölçüldü" },
+        Some(r) => {
+            let b = &r.baselines;
+            let l = &b.linear;
+            let agg = b.aggregate.iter().map(|a| format!("{:.0}× → Green'e göre {:+.0}%", a.units, a.vs_green_pct)).collect::<Vec<_>>().join("; ");
+            Row {
+                id: "V8",
+                promise: "Avantaj, daha adil bir referansa (doğrusal BFT) karşı da sürer.",
+                status: if l.messages_per_block < r.green.messages_per_block { "fail" } else { "ok" },
+                evidence: format!(
+                    "Lider-merkezli doğrusal protokol (HotStuff tarzı, 3 aşama, gerçek Ed25519): blok başına {:.0} mesaj; GreenConsensus {:.0}, PBFT {:.0}. Yani mesajda doğrusal protokol Green'den ≈ {:.0} kat azdır; Green'in mesaj avantajı yalnızca n² referansa göre geçerlidir. CPU'da: Ed25519 imzaları toplanamadığı için her replika q imzayı doğrular, ölçülen {:.1} ms/blok (PBFT'ye göre {}). Toplu imza (BLS) modelinde, doğrulama maliyeti Ed25519'un {} katı varsayımlarıyla: {agg}. Gecikme {:.0} ms (PBFT {:.0}, Green {:.0}). Komite fikri doğrusal protokolle ortogonaldir; birleştirilebilir ama bu ölçülmedi.",
+                    l.messages_per_block,
+                    r.green.messages_per_block,
+                    r.pbft.messages_per_block,
+                    r.green.messages_per_block / l.messages_per_block.max(1.0),
+                    l.cpu_ms_per_block,
+                    match &b.linear_cpu_vs_pbft_pct {
+                        Some(x) => format!("{:+.0}% ({})", -x.mean, if x.mean < 0.0 { "daha fazla iş" } else { "daha az iş" }),
+                        None => "ölçülemedi".to_string(),
+                    },
+                    b.aggregate.iter().map(|a| format!("{:.0}", a.units)).collect::<Vec<_>>().join("/"),
+                    l.latency_ms_mean,
+                    r.pbft.latency_ms_mean,
+                    r.green.latency_ms_mean,
+                ),
+                tag: "ölçüldü",
+            }
+        }
+    });
+
     // ---- overall answer, strictly from the evidence above
     let verdict = match exp {
         None => Verdict { level: "pending", text: format!("Soru henüz cevaplanamaz: mesaj azalması hesaplandı (−%{msg_red:.0}), ancak CPU ve enerji için deney çalıştırılmadı.") },
         Some(r) if !r.rapl.readable => {
-            let cpu = r.cpu_reduction_pct.as_ref().map(|c| format!("CPU süresi −%{:.0} ± {:.0}", c.mean, c.ci95)).unwrap_or_else(|| "CPU süresi azaldı".into());
+            let cpu = match (&r.cpu_reduction_pct, &r.baselines.green_with_cert_reduction_pct) {
+                (Some(c), Some(w)) => format!("CPU süresi −%{:.0} ± {:.0} (sertifika doğrulaması dahil −%{:.0} ± {:.0})", c.mean, c.ci95, w.mean, w.ci95),
+                (Some(c), None) => format!("CPU süresi −%{:.0} ± {:.0}", c.mean, c.ci95),
+                _ => "CPU süresi azaldı".into(),
+            };
             Verdict {
                 level: "partial",
-                text: format!("Kısmen destekleniyor. Ölçülen: mesaj −%{:.0}, {cpu}, {}. Ölçülemeyen: enerjinin kendisi (RAPL izni yok). Bu yüzden 'daha az enerji tüketir' iddiası henüz kanıtlanmış değildir; CPU süresi yalnızca yaklaşık göstergedir. Azalmanın kaynağı komite boyutudur; 'enerji farkındalıklı' lider seçiminin payı ölçüldü ve toplam işin yüzde puanının binde birinden azıdır (Vaat V7). Güvenlik yalnızca varsayılan saldırgan sınırı ({m}/{n}) içinde PBFT kadar güvenlidir, sınır aşılırsa azalır; gecikme biraz artar.", (1.0 - r.green.messages_per_block / r.pbft.messages_per_block) * 100.0, if r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct { "işlem başarısı korundu" } else { "işlem başarısı düştü" }),
+                text: format!("Kısmen destekleniyor. Ölçülen: mesaj −%{:.0}, {cpu}, {}. Ölçülemeyen: enerjinin kendisi (RAPL izni yok). Bu yüzden 'daha az enerji tüketir' iddiası henüz kanıtlanmış değildir; CPU süresi yalnızca yaklaşık göstergedir. Azalmanın kaynağı komite boyutudur; 'enerji farkındalıklı' lider seçiminin payı ölçüldü ve toplam işin yüzde puanının binde birinden azıdır (Vaat V7). Referans n² mesajlı PBFT referansıdır; lider-merkezli doğrusal bir BFT blok başına çok daha az mesaj gönderir (Vaat V8). Güvenlik yalnızca varsayılan saldırgan sınırı ({m}/{n}) içinde PBFT kadar güvenlidir, sınır aşılırsa azalır; gecikme biraz artar.", (1.0 - r.green.messages_per_block / r.pbft.messages_per_block) * 100.0, if r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct { "işlem başarısı korundu" } else { "işlem başarısı düştü" }),
             }
         }
         Some(r) => match &r.energy_reduction_pct {
