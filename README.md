@@ -12,7 +12,7 @@
 ![GreenConsensus bölünmüş ekran: solda ev sahibi telefonu, sağda şebeke operatör konsolu](docs/img/01-bolunmus-ekran.jpg)
 
 > [!IMPORTANT]
-> Bu bir **simülasyon** prototipidir. Gerçek elektrik aktarılmaz, gerçek bir blockchain ağı kurulmaz, gerçek enerji tasarrufu iddia edilmez.
+> Bu bir **simülasyon** prototipidir. Gerçek elektrik aktarılmaz, kendi blockchain ağımız kurulmaz, gerçek enerji tasarrufu iddia edilmez. Blok özetleri istenirse Avalanche'ın **test ağı** Fuji'ye yazılabilir ([docs/fuji.md](docs/fuji.md)).
 > Gerçek olanlar: hesaplamalar (güneş geometrisi, enerji dengesi, hipergeometrik risk), SHA-256 hash zinciri, konsensüs deneyindeki Ed25519 imzaları ve izin verildiğinde RAPL sayacından okunan CPU enerjisi.
 > Her sayı ve cümle `kaynaklı / hesaplandı / ölçüldü / model / varsayım` etiketlerinden birini taşır (bkz. [Bölüm 8](#8-her-iddia-etiketli-ve-kaynaklı)).
 
@@ -221,7 +221,9 @@ greenconsensus/
 │       ├── wasm/                 # üretilmiş WebAssembly paketi (commit'li; scripts/build-wasm.sh)
 │       ├── (tests/traffic.test.mts)  # trafik mantığı testleri, tarayıcısız: npm run test:traffic
 │       └── api.ts · session.ts (cihaz kimliği, istek yönlendirme) · mobile.ts (telefon düzeni algılama) · types.ts · format.ts
+│   ├── api/fuji.ts               # Vercel fonksiyonu: blok özetlerini Fuji'ye yazar (anahtar yalnız burada)
 │   └── vercel.json               # Vercel: VITE_ENGINE=wasm ile derle, hash'li dosyalar değişmez önbellek
+├── contracts/                    # GreenLedger.sol (Fuji) · derleme, kurulum, test betikleri
 ├── docs/
 │   ├── img/                      # README görselleri (ekran görüntüleri + SVG grafikler)
 │   └── figures/make_figures.py   # SVG grafikleri üretir (Rust formüllerinin birebir portu)
@@ -598,7 +600,13 @@ flowchart LR
   B1 -.- F["hash(h) = SHA-256(h, zaman, prev,<br/>tüm tahsisler)"]
 ```
 
-Bir blokta tek bir tahsis bile değiştirilirse o bloğun hash'i ve sonraki tüm `prev_hash` bağlantıları bozulur; `GET /api/ledger/verify` zinciri baştan sona yeniden hesaplayıp ilk bozuk bloğu bildirir. Bu bir **kamusal blockchain değil**, tek düğümde tutulan hash zincirli bir kayıttır (gerekçe için bkz. [Bölüm 9](#9-mimari-kararlar-ve-gerekçeleri)).
+Bir blokta tek bir tahsis bile değiştirilirse o bloğun hash'i ve sonraki tüm `prev_hash` bağlantıları bozulur; `GET /api/ledger/verify` zinciri baştan sona yeniden hesaplayıp ilk bozuk bloğu bildirir. Zincirin kendisi tek düğümde tutulan hash zincirli bir kayıttır, kamusal blockchain değildir (gerekçe için bkz. [Bölüm 9](#9-mimari-kararlar-ve-gerekçeleri)).
+
+### 7.1 Blok özetlerini Avalanche Fuji'ye yazma
+
+Kayıt defteri sayfasındaki **Fuji'ye yaz** düğmesi, listede henüz yazılmamış bütün blokların (geçmiş olanlar dahil, en çok son 200) SHA-256 özetlerini Fuji test ağındaki `GreenLedger` sözleşmesine kaydeder; her blokta "✓ Fuji" işareti doğrudan zincirden okunur. Sözleşme Fuji'de kurulu: [`0x0A09…62c2`](https://build.avax.network/explorer/fuji/c-chain/address/0x0A09643843E97a416597eB15a098177133A062c2). Yazma yalnız yazıcı anahtarı tanımlı bir Vercel kurulumunda açıktır.
+
+Zincire yalnız özet gider. Simüle bloklar Avalanche bloğu olmaz ve [Bölüm 6](#6-konsensüs-deneyi)'daki deney Fuji'de koşmaz. Kurulum, cüzdanlar, güvenlik sınırları: [docs/fuji.md](docs/fuji.md).
 
 <p align="center">
   <img src="docs/img/05-kayit-defteri.jpg" alt="Kayıt defteri sayfası" width="92%">
@@ -649,7 +657,7 @@ Simüle şehir hâlâ **Ankara hava/yük tabanlıdır**; bu yüzden AB katsayıl
 | 4 | **3D** | Three.js (vanilla), React bileşeni içinde | Sahneler kare kare imperatif güncellenir (güneş yönü, akış noktaları, gölge önbelleği, ~30 fps sınırı, yavaş GPU'da GTAO kapanır) | react-three-fiber kullanılmadı; sahne kodu React dışında yaşar |
 | 5 | **Canlı veri** | SSE, her 250 ms'de tam anlık görüntü | Akış tek yönlü; komutlar sıradan POST. `EventSource` otomatik yeniden bağlanır, proxy/dağıtım basittir | ~55 KB × 4/sn ≈ 220 KB/sn istemci başına; fark (delta) gönderimi yok. Bant genişliği 19. kararla azaltıldı |
 | 6 | **Arayüz yerleşimi** | Bölünmüş ekran: telefon + macOS penceresinde konsol, 1800×980 sahne pencereye sığacak şekilde ölçeklenir | İki kullanıcı rolünü (ev sahibi / operatör) *aynı canlı simülasyonda* yan yana gösterir | Mobil tarayıcıda gerçek responsive düzen yok |
-| 7 | **Kayıt** | Tek düğümde SHA-256 hash zinciri | Amaç denetlenebilirlik; gerçek varlık/transfer yok, akıllı sözleşme gerekmez | Kamusal zincir, token, dağıtık düğüm yok |
+| 7 | **Kayıt** | Tek düğümde SHA-256 hash zinciri; istenirse blok özetleri Avalanche Fuji'de küçük bir sözleşmeye yazılır | Amaç denetlenebilirlik: özet, kaydın sonradan değişmediğini dışarıdan gösterir. Gerçek varlık/transfer yok | Token ve kendi ağımız yok. Test ağı kalıcılık garantisi vermez; yazma ucu herkese açık ([docs/fuji.md](docs/fuji.md)) |
 | 8 | **Güvenlik ağırlığı** | Yalnızca stake; enerji yalnızca görev planlaması | Enerji–güvenlik takası tasarım gereği yok | Lider seçimindeki enerji etkisi küçüktür (bkz. [Bölüm 10](#10-sınırlar-ve-bilinen-boşluklar)) |
 | 9 | **Komite riski** | Tam hipergeometrik hesap; k hedeften **türetilir** | "Güvenlik korunur" demek yerine bedeli sayıyla gösterir | Eşit stake ve rastgele dağılım varsayımı |
 | 10 | **Komite seçimi** | Blok hash'inden (ChaCha8) deterministik | Basit, herkesçe yeniden üretilebilir | VRF değil: seçimden sonra düğüm ele geçirebilen uyarlanabilir saldırgan modellenmedi (Algorand bunu gizli VRF ile ele alır [K6]) |
@@ -794,6 +802,7 @@ python3 docs/figures/make_figures.py    # SVG grafikler (yalnızca standart küt
 
 ```bash
 cargo test --workspace      # gc-core: 4 · gc-api: 5 · gc-server: 6
+cd contracts && npm test    # Fuji: sözleşme + Vercel fonksiyonu yerel zincirde, 13 kontrol (önce web/ ve contracts/ içinde npm install)
 ```
 
 | Test | Neyi güvence altına alır |

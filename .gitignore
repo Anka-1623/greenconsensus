@@ -12,3 +12,7 @@ CLAUDE.local.md
 
 # local test bundles
 web/.test-build
+
+# Fuji: sözleşme araçları ve anahtar dosyaları depoya girmez
+contracts/node_modules
+*.env
