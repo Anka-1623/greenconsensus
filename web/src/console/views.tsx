@@ -9,6 +9,7 @@ import { apiFetch, openReport } from '../session'
 import { SecurityPanel } from './SecurityPanel'
 import { BaselinesPanel } from './BaselinesPanel'
 import { SharingImpactPanel } from './SharingImpactPanel'
+import { FujiPanel, useFuji } from './FujiPanel'
 import { ScalePanel } from './ScalePanel'
 
 const COL = { solar: 'var(--v-solar)', wind: 'var(--v-wind)', green: 'var(--v-green)', grid: 'var(--v-grid)', load: 'var(--v-load)' }
@@ -453,16 +454,18 @@ export function LedgerView({ snap, top }: { snap: Snapshot; top: ReactNode }) {
     apiFetch('/api/ledger').then((r) => r.json()).then((d) => setBlocks(d.blocks)).catch(() => {})
   }, [h])
   const verify = () => apiFetch('/api/ledger/verify').then((r) => r.json()).then(setVer)
+  const fuji = useFuji(blocks)
   return (
     <main className="main">
       {top}
       <div className="top" style={{ marginTop: -4 }}>
-        <div className="sub">Her 15 simüle dakikada bir blok: tahsisler + önceki bloğun hash'i → SHA-256. Halka açık blockchain değil, doğrulanabilir kayıt.</div>
+        <div className="sub">Her 15 simüle dakikada bir blok: tahsisler + önceki bloğun hash'i → SHA-256. Zincir bu sayfada tutulur; blok özetleri istenirse Avalanche Fuji test ağına yazılır.</div>
         <div className="ctrl">
           {ver && <span className={ver.ok ? 'ok' : 'rd'} style={{ fontSize: 12 }}>{ver.ok ? `✓ ${ver.blocks} blok doğrulandı · uç ${short(ver.tip)}` : `✗ ${ver.first_bad}. blok bozuk`}</span>}
           <button className="btn primary" onClick={verify}>Zinciri doğrula</button>
         </div>
       </div>
+      <FujiPanel fuji={fuji} />
       <div className="panel tablewrap">
         {blocks.map((b) => (
           <details key={b.height} className="blk">
@@ -473,6 +476,7 @@ export function LedgerView({ snap, top }: { snap: Snapshot; top: ReactNode }) {
               <span style={{ width: 90 }}>{kwh(b.kwh_total, 2)}</span>
               <span className="hash">{short(b.hash)}</span>
               <span className="mu">← {short(b.prev_hash)}</span>
+              {fuji.times[b.hash] > 0 && <span className="ok" title={`Fuji kaydı: ${new Date(fuji.times[b.hash] * 1000).toLocaleString('tr-TR')}`}>✓ Fuji</span>}
               {b.consensus && <span className={b.consensus.finalized ? 'ok' : 'rd'} style={{ marginLeft: 'auto' }}>komite {b.consensus.k - b.consensus.malicious_in_committee}/{b.consensus.k} · lider V{String(b.consensus.leader).padStart(3, '0')} · {n(b.consensus.messages, 0)} mesaj</span>}
             </summary>
             <div style={{ padding: '8px 0 4px 70px' }}>
