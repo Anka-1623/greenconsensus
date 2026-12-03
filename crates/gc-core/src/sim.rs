@@ -210,6 +210,9 @@ struct Plan {
 
 pub struct Sim {
     pub seed: u64,
+    /// Community sharing on (the product) or off (counterfactual: every home and plant trades only with the grid; no community
+    /// battery). Only the paired analysis in `counterfactual.rs` turns it off.
+    pub community_sharing: bool,
     pub homes: Vec<HomeSpec>,
     pub st: Vec<HomeState>,
     pub t: f64,
@@ -340,6 +343,7 @@ impl Sim {
         let n_homes = homes.len();
         let mut s = Sim {
             seed,
+            community_sharing: true,
             homes,
             st,
             t: 0.0,
@@ -787,15 +791,16 @@ impl Sim {
             kw: f64,
         }
         let mut src: Vec<Src> = vec![];
+        let sharing_on = self.community_sharing;
         for i in 0..n {
-            if residual[i] > 1e-6 && self.st[i].share {
+            if sharing_on && residual[i] > 1e-6 && self.st[i].share {
                 src.push(Src { id: self.homes[i].id.clone(), home: Some(i), feeder: self.homes[i].feeder, kw: residual[i] });
             }
         }
-        if self.ges_kw > 1e-6 {
+        if sharing_on && self.ges_kw > 1e-6 {
             src.push(Src { id: "GES-1".into(), home: None, feeder: 'S', kw: self.ges_kw });
         }
-        if self.res_kw > 1e-6 {
+        if sharing_on && self.res_kw > 1e-6 {
             src.push(Src { id: "RES-1".into(), home: None, feeder: 'S', kw: self.res_kw });
         }
         let p_total: f64 = src.iter().map(|s| s.kw).sum();
@@ -826,10 +831,12 @@ impl Sim {
         }
         let used: f64 = sent.iter().sum();
         let private: f64 = (0..n).filter(|&i| residual[i] > 1e-6 && !self.st[i].share).map(|i| residual[i]).sum();
-        let mut leftover = (p_total - used).max(0.0) + private;
+        // sharing off: nothing is traded inside the community, every surplus and both plants go to the grid
+        let unshared: f64 = if sharing_on { 0.0 } else { (0..n).filter(|&i| residual[i] > 1e-6).map(|i| residual[i]).sum::<f64>() + self.ges_kw.max(0.0) + self.res_kw.max(0.0) };
+        let mut leftover = (p_total - used).max(0.0) + private + unshared;
         let mut deficit: f64 = sinks.iter().map(|&j| (-residual[j] - delivered[j]).max(0.0)).sum();
-        let room = ((CBAT_KWH - self.cbat_kwh) / 0.95 / dth).max(0.0);
-        let avail = ((self.cbat_kwh - 0.1 * CBAT_KWH) * 0.95 / dth).max(0.0);
+        let room = if sharing_on { ((CBAT_KWH - self.cbat_kwh) / 0.95 / dth).max(0.0) } else { 0.0 };
+        let avail = if sharing_on { ((self.cbat_kwh - 0.1 * CBAT_KWH) * 0.95 / dth).max(0.0) } else { 0.0 };
         let cb_ch = leftover.min(CBAT_KW).min(room);
         leftover -= cb_ch;
         let cb_dis = deficit.min(CBAT_KW).min(avail);
@@ -859,7 +866,7 @@ impl Sim {
         }
         for i in 0..n {
             let st = &mut self.st[i];
-            if residual[i] > 1e-6 && !st.share {
+            if residual[i] > 1e-6 && (!st.share || !sharing_on) {
                 st.shared_out_kw = 0.0;
                 st.grid_kw = -residual[i];
                 st.solar.neighbors = 0.0;

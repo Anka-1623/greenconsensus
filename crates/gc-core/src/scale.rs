@@ -69,11 +69,14 @@ fn row(label: &str, n: usize, blocks_per_day: f64, e: &ExperimentResult, unit_us
     let m = (n as f64 * ATTACKER_SHARE).round() as usize;
     let k = if measured { e.k } else { k_for_target(n, m, TARGET_RISK) };
     // CPU seconds per block, all validators: the demo row uses the measured CPU time, the scaled rows the closed form
+    // Green includes the certificate checks of the nodes outside the committee (q signatures each), as measured in the experiment
     let (pbft_s, green_s) = if measured {
-        (e.pbft.cpu_ms_per_block / 1000.0, e.green.cpu_ms_per_block / 1000.0)
+        (e.pbft.cpu_ms_per_block / 1000.0, e.baselines.green_with_cert_cpu_ms_per_block / 1000.0)
     } else {
         let hc = k - (m * k / n);
-        (verifications(n - m) * unit_us / 1e6, verifications(hc) * unit_us / 1e6)
+        let q = (2 * k / 3 + 1) as f64;
+        let outside_honest = (n - k) as f64 * (1.0 - ATTACKER_SHARE);
+        (verifications(n - m) * unit_us / 1e6, (verifications(hc) + outside_honest * q) * unit_us / 1e6)
     };
     let (pbft_day, green_day) = (pbft_s * blocks_per_day, green_s * blocks_per_day);
     let wh = |cpu_s: f64| [cpu_s * ACTIVE_W[0] / 3600.0, cpu_s * ACTIVE_W[1] / 3600.0];
@@ -119,7 +122,7 @@ pub fn scale_analysis(e: &ExperimentResult, community_kwh_day: f64, homes_sim: u
         notes: vec![
             "Enerji = CPU saniyesi × VARSAYILAN çekirdek gücü (2 W düşük güçlü ağ geçidi, 10 W dizüstü sınıfı). RAPL ölçümü olmadığı için güç ölçülmedi; yalnızca CPU süresi ölçüldü.",
             "Ağ, bellek ve radyo enerjisi dahil değil. Mesaj sayısı azaldığı için gerçek ağda tasarruf daha büyük olabilir; ölçülmedi.",
-            "Büyük ölçek satırları (N ≥ 1 000) ölçülmedi, ölçülen birim doğrulama maliyetiyle kapalı formülden ölçeklendi (n² büyümesi); k hedef riskten hesaplanır. Sertifika doğrulaması ve görünüm değişikliği dahil değil.",
+            "Büyük ölçek satırları (N ≥ 1 000) ölçülmedi, ölçülen birim doğrulama maliyetiyle kapalı formülden ölçeklendi (n² büyümesi); k hedef riskten hesaplanır. Green satırları komite dışı düğümlerin sertifika doğrulamasını içerir; görünüm değişikliği dahil değil.",
             "Yönetilen enerji = simüle topluluğun günlük tüketimi, ev sayısına orantılı ölçeklenmiş (5 doğrulayıcı/ev).",
         ],
     }
@@ -149,7 +152,29 @@ mod tests {
             pbft: stats(Mode::Pbft, 100, 12_640.0, 453.0),
             green: stats(Mode::Green, 61, 4_800.0, 171.0),
             cpu_reduction_pct: None,
+            baselines: crate::linear::Baselines {
+                cert_verifications_per_block: 1_250.0,
+                cert_cpu_ms_per_block: 44.0,
+                green_with_cert_cpu_ms_per_block: 215.0,
+                green_with_cert_verifications_per_block: 6_050.0,
+                green_with_cert_reduction_pct: None,
+                linear: crate::linear::LinearStats { blocks: 6, messages_per_block: 633.0, verifications_per_block: 16_116.0, leader_share_pct: 1.5, latency_ms_mean: 419.0, latency_ms_p95: 460.0, finalized_pct: 100.0, cpu_ms_per_block: 571.0 },
+                linear_cpu_vs_pbft_pct: None,
+                aggregate: vec![],
+            },
             energy_reduction_pct: None,
+            leader: crate::consensus::LeaderAblation {
+                blocks: 480,
+                surplus_blocks: 180,
+                aware_on_surplus_pct: 37.5,
+                random_on_surplus_pct: 16.4,
+                aware_on_surplus_day_pct: Some(100.0),
+                random_on_surplus_day_pct: Some(44.0),
+                unit: crate::consensus::UnitCosts { sign_us: 19.0, verify_us: 43.0, hash_us: 1.4 },
+                leader_duty_us: 40.0,
+                leader_share_pct: 0.02,
+                work_shift_pp: 0.004,
+            },
             note: String::new(),
         }
     }

@@ -7,6 +7,7 @@ import type { Project, ProjectItem } from '../types'
 import { Panel } from './views'
 import type { ViewId } from './Console'
 import { apiFetch, openReport } from '../session'
+import { ValidationPanel } from './ValidationPanel'
 
 const TAG: Record<string, string> = { 'kaynaklı': 'src', 'hesaplandı': 'calc', 'ölçüldü': 'meas', model: 'mdl', 'varsayım': 'asm' }
 const STATUS: Record<string, [string, string]> = {
@@ -135,6 +136,8 @@ export function ProjectView({ top, go }: { top: ReactNode; go: (v: ViewId) => vo
           * Yaşam döngüsü medyanı bilgi içindir, toplamlara girmez. {p.emission_note}
         </div>
       </Panel>
+
+      <ValidationPanel />
 
       <Panel title="Sınırlar ve dürüstlük notları"><Claims items={p.limits} /></Panel>
 

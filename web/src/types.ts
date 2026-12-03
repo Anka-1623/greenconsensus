@@ -324,6 +324,41 @@ export interface Project {
   references: Reference[]
 }
 
+/** What the energy-aware leader rule contributes on top of the committee (measured on the same committees, random leader as baseline). */
+export interface LeaderAblation {
+  blocks: number
+  surplus_blocks: number
+  aware_on_surplus_pct: number
+  random_on_surplus_pct: number
+  aware_on_surplus_day_pct: number | null
+  random_on_surplus_day_pct: number | null
+  unit: { sign_us: number; verify_us: number; hash_us: number }
+  leader_duty_us: number
+  leader_share_pct: number
+  work_shift_pp: number
+}
+
+/** Fairer references (see crates/gc-core/src/linear.rs): Green's certificate checks and a linear HotStuff-style BFT. */
+export interface Baselines {
+  cert_verifications_per_block: number
+  cert_cpu_ms_per_block: number
+  green_with_cert_cpu_ms_per_block: number
+  green_with_cert_verifications_per_block: number
+  green_with_cert_reduction_pct: Stat | null
+  linear: {
+    blocks: number
+    messages_per_block: number
+    verifications_per_block: number
+    leader_share_pct: number
+    latency_ms_mean: number | null
+    latency_ms_p95: number | null
+    finalized_pct: number
+    cpu_ms_per_block: number
+  }
+  linear_cpu_vs_pbft_pct: Stat | null
+  aggregate: { units: number; verification_units: number; leader_share_pct: number; vs_green_pct: number; vs_pbft_pct: number }[]
+}
+
 export interface ExpStatus {
   running: boolean
   progress: number
@@ -342,7 +377,9 @@ export interface ExpStatus {
     pbft: ModeStats
     green: ModeStats
     cpu_reduction_pct: Stat | null
+    baselines: Baselines
     energy_reduction_pct: Stat | null
+    leader: LeaderAblation
     note: string
   } | null
 }
@@ -412,6 +449,106 @@ export interface City {
   curtailed_kw: number
   shift_kw: number
   backlog_kwh: number
+}
+
+/** Security analysis of the adaptive committee (GET /api/security): exact tables plus optional Monte Carlo tables. */
+export interface SecurityReport {
+  n: number
+  m: number
+  k: number
+  target_risk: number
+  design_pct: number
+  matrix: { design_pct: number; k: number; cells: { actual_pct: number; risk: number; pbft_safe: boolean }[] }[]
+  scale: { n: number; k: number; msgs_pbft: number; msgs_green: number; reduction_pct: number }[]
+  mc_check: { n: number; m: number; k: number; exact: number; mc: number; trials: number; z: number }[]
+  stake: {
+    label: string
+    exponent: number
+    placement: string
+    attackers: number
+    attacker_stake_pct: number
+    top5_stake_pct: number
+    k_equal: number
+    risk_at_k_equal: number
+    risk_at_k_equal_upper95: number
+    k_needed: number | null
+    target_mc: number
+    trials: number
+  }[]
+  behaviours: {
+    behaviour: string
+    mode: string
+    voters: number
+    e_attackers: number
+    finalized_pct: number
+    e_verifications: number
+    e_messages: number
+    wasted_verifications: number
+    wasted_pct: number
+    e_view_changes_random: number
+    extra_latency_random_ms: number
+    extra_messages_random: number
+    e_view_changes_spoofed: number | null
+    extra_latency_spoofed_ms: number | null
+    extra_messages_spoofed: number | null
+  }[]
+  timeout_ms: number
+  notes: string[]
+}
+
+/** Paired no-sharing counterfactual (GET /api/analysis/sharing). */
+export interface SharingArm {
+  load_kwh: number
+  generation_kwh: number
+  import_kwh: number
+  export_kwh: number
+  shared_kwh: number
+  loss_kwh: number
+  storage_change_kwh: number
+  peak_import_kw: number
+  peak_export_kw: number
+  self_sufficiency_pct: number
+  local_use_pct: number
+}
+export interface SharingImpact {
+  scenario: string
+  scenario_name: string
+  with: SharingArm
+  without: SharingArm
+  paired_ok: boolean
+  homes: { id: string; has_pv: boolean; import_with_kwh: number; import_without_kwh: number; export_with_kwh: number; export_without_kwh: number }[]
+  co2_imports_avoided_kg: number
+  co2_net_kg: number
+  grid_factor_g_per_kwh: number
+  notes: string[]
+}
+
+/** Simulated weather and generation against real PVGIS data (GET /api/analysis/validation). */
+export interface Validation {
+  real: {
+    source: string
+    url: string
+    retrieved: string
+    window: string
+    years: number[]
+    days: number
+    yield_mean: number
+    yield_p10: number
+    yield_p50: number
+    yield_p90: number
+    yield_top_decile_mean: number
+    yield_max: number
+    t_mean_c: number
+    t_range_c: number
+    ws10_mean_ms: number
+    ws10_max_ms: number
+    wind_cf_115: number
+    wind_cf_140: number
+  }
+  scenarios: { id: string; name: string; yield_mean: number; yield_sd: number; real_percentile: number; t_mean_c: number; t_range_c: number; wind_mean_ms: number; wind_cf: number }[]
+  clear_profile: { sim_w: number[]; real_w: number[]; corr: number; nrmse_pct: number; peak_w_sim: number; peak_w_real: number; peak_hour_sim: number; peak_hour_real: number; yield_sim: number; yield_real: number }
+  findings: { id: string; text: string; status: 'ok' | 'partial' | 'fail' | 'unvalidated' }[]
+  notes: string[]
 }
 
 /** Scale analysis (GET /api/analysis/scale): the consensus's energy next to the energy it records, scaled up. */

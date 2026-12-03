@@ -110,6 +110,60 @@ async fn risk(State(app): S, Sess(sess): Sess, Query(q): Query<RiskQ>) -> Json<V
     Json(ops::risk(&lock(&sess.sim), &q, &app.reg.limits.ops()))
 }
 
+#[derive(Deserialize)]
+struct SecQ {
+    mc: Option<u8>,
+}
+
+/// Security tables. The Monte Carlo part burns CPU for a moment, so it takes the same gate as the experiment (a running
+/// experiment's timings must not be contaminated); the exact part is instant and needs no gate.
+async fn security(State(app): S, Sess(sess): Sess, Query(q): Query<SecQ>) -> Response {
+    let with_mc = q.mc != Some(0);
+    let permit = if with_mc {
+        match app.gate.try_acquire() {
+            Some(p) => Some(p),
+            None => return err(StatusCode::CONFLICT, "Şu an başka bir oturumda deney çalışıyor; Monte Carlo tabloları birkaç saniye sonra hesaplanabilir."),
+        }
+    } else {
+        None
+    };
+    let (cfg, seed) = {
+        let s = lock(&sess.sim);
+        (s.pool.cfg.clone(), s.seed)
+    };
+    match tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        ops::security(&cfg, seed, with_mc)
+    })
+    .await
+    {
+        Ok(v) => Json(v).into_response(),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "hesap başarısız oldu"),
+    }
+}
+
+#[derive(Deserialize)]
+struct ShareQ {
+    scenario: Option<String>,
+}
+
+/// Paired no-sharing counterfactual: two simulated days, computed without holding the session lock.
+async fn sharing_analysis(Sess(sess): Sess, Query(q): Query<ShareQ>) -> Response {
+    let (seed, sc) = {
+        let s = lock(&sess.sim);
+        (s.seed, q.scenario.unwrap_or_else(|| s.scenarios[s.scenario].id.to_string()))
+    };
+    match tokio::task::spawn_blocking(move || ops::sharing_impact(seed, &sc)).await {
+        Ok(v) => Json(v).into_response(),
+        Err(_) => err(StatusCode::INTERNAL_SERVER_ERROR, "hesap başarısız oldu"),
+    }
+}
+
+async fn validation(Sess(sess): Sess) -> Json<Value> {
+    let seed = lock(&sess.sim).seed;
+    Json(ops::validation(seed))
+}
+
 async fn scale_analysis(Sess(sess): Sess) -> Response {
     let e = lock(&sess.exp);
     let s = lock(&sess.sim);
@@ -202,6 +256,9 @@ fn build_router(app: Arc<App>, web_dist: &str, cors_origin: Option<&str>) -> Rou
         .route("/api/home/{id}/share", post(share))
         .route("/api/home/{id}/history", get(home_history))
         .route("/api/consensus/risk", get(risk))
+        .route("/api/security", get(security))
+        .route("/api/analysis/sharing", get(sharing_analysis))
+        .route("/api/analysis/validation", get(validation))
         .route("/api/analysis/scale", get(scale_analysis))
         .route("/api/consensus/config", post(cons_config))
         .route("/api/consensus/experiment", get(exp_status).post(exp_start))
