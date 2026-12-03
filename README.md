@@ -162,7 +162,7 @@ flowchart LR
   Static -.->|"tek port"| Hooks
 ```
 
-İki katmanlı Rust ayrımının nedeni: **`gc-core` hiçbir G/Ç yapmaz** (dosya, ağ, saat okuması yok; RAPL okuyucusu hariç ve o da izin yoksa boş döner). Tüm simülasyon, tohumdan (seed = 7) deterministik üretilir ve `cargo test` ile ağ olmadan sınanabilir. `gc-server` yalnızca zamanı ilerletir, sonucu yayınlar ve komutları iletir.
+İki katmanlı Rust ayrımının nedeni: **`gc-core` hiçbir G/Ç yapmaz** (dosya, ağ, saat okuması yok; RAPL okuyucusu hariç ve o da izin yoksa boş döner). Tüm simülasyon, tohumdan (seed = 7) deterministik üretilir (aynı zaman adımlarıyla; canlı oturumda adımlar gerçek geçen süreye bağlı olduğundan açılıştaki hazır bölümden sonrası oturumdan oturuma farklılaşır) ve `cargo test` ile ağ olmadan sınanabilir. `gc-server` yalnızca zamanı ilerletir, sonucu yayınlar ve komutları iletir.
 
 ### 4.2 Canlı veri akışı
 

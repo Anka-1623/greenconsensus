@@ -21,8 +21,11 @@ Fuji'ye (C-Chain, chain ID 43113) kaydeder.
   konsensüsüyle onaylanır. Bu projenin PBFT ↔ GreenConsensus deneyi Fuji'de **koşmaz**.
 - "✓ Fuji" = bu özet, gösterilen saatten beri zincirde, değişmeden duruyor. Verinin doğru olduğunu göstermez.
 - Fuji bir test ağıdır: parasal değeri ve kalıcılık garantisi yoktur.
-- Özet, blok numarası, simüle zaman, önceki özet ve tahsislerden hesaplanır. Tohum sabit olduğu için kimsenin
-  dokunmadığı simülasyonda her ziyaretçi aynı özetleri üretir; biri yazdıysa diğeri de "zincirde" görür.
+- Özet, blok numarası, simüle zaman, önceki özet ve tahsislerden hesaplanır. Sayfa açılışında hazır gelen
+  **54 blok** (00:00–13:40) her ziyaretçide aynıdır; biri yazdıysa diğeri de "zincirde" görür. **Sonradan üretilen
+  blokların özeti ziyaretçiden ziyaretçiye değişir:** motor gerçek geçen süre kadar ilerler, zaman adımları her
+  oturumda farklıdır. Herkes kendi yeni bloklarını yazar; sayfa yenilenince o bloklar yeniden üretilmez.
+  (3 Aralık, canlıda denendi: yeni ziyaretçide yalnız #1–#54 işaretli.)
 
 ## Cüzdan gerekir mi?
 
