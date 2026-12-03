@@ -1,6 +1,6 @@
 # Kayıtları Avalanche Fuji'ye yazma
 
-Kayıt defteri sayfasındaki **Fuji'ye yaz** düğmesi, simüle blokların SHA-256 özetlerini Avalanche'ın test ağı
+Kayıt defteri sayfasındaki **Fuji'ye yaz** düğmesi, simüle blokların (geçmiş olanlar dahil) SHA-256 özetlerini Avalanche'ın test ağı
 Fuji'ye (C-Chain, chain ID 43113) kaydeder.
 
 ## Kurulu sözleşme (3 Aralık 2026)
@@ -99,7 +99,8 @@ Ortam değişkeni eklendikten sonra yeni bir dağıtım gerekir. PR önizlemesin
 - `POST /api/fuji` herkese açıktır: siteyi açan herkes (ya da bir betik) test parasını harcatabilir ve sözleşmeye
   anlamsız özet ekleyebilir. Gerçek değer riski yoktur, gerçek özetlerin doğrulanmasını etkilemez. Üretimde kimlik
   doğrulama gerekir.
-- Bir istek en çok 100 blok yazar. Yereldeki testte 100 blok ≈2,55 milyon gaz tuttu.
+- Düğme, listedeki yazılmamış blokların **tümünü** (geçmiş olanlar dahil) en eskiden başlayarak 100'lük işlemlerle yazar. Yereldeki testte 100 blok ≈2,55 milyon gaz tuttu.
+- Kayıt defteri sayfası yalnız **son 200 bloğu** listeler; daha eskisi yazılamaz.
 - Rust sunucusu kipinde (Docker/Railway) `/api/fuji` yoktur; okuma çalışır, düğme kapalıdır.
 - Gerçek bir üründe her blok yerine dönemlik tek bir toplu özet (Merkle kökü) yazmak çok daha ucuzdur.
 

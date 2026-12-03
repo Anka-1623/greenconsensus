@@ -59,20 +59,29 @@ export function useFuji(blocks: Block[]) {
   }, [client, listed])
 
   const onChain = blocks.filter((b) => times[b.hash] > 0).length
-  // Newest first in the list; one transaction takes the newest MAX_BLOCKS that are known to be missing.
-  const pending = blocks.filter((b) => times[b.hash] === 0).slice(0, MAX_BLOCKS)
+  // Every listed block known to be missing, past ones included. The list is newest first.
+  const pending = blocks.filter((b) => times[b.hash] === 0)
 
   const write = async () => {
     if (!client || pending.length === 0) return
     setBusy(true)
     setResult(null)
+    const oldestFirst = pending.map((b) => ({ height: b.height, hash: b.hash })).reverse()
+    let written = 0
+    let txHash: string | null = null
     try {
-      const r = await client.writeBlocks(pending.map((b) => ({ height: b.height, hash: b.hash })).reverse())
-      setResult({ ok: true, txHash: r.txHash, text: r.written ? `${r.written} blok Fuji’ye yazıldı.` : 'Bu bloklar zaten zincirdeydi.' })
-      await refresh(client)
+      // One transaction per MAX_BLOCKS, oldest first.
+      for (let i = 0; i < oldestFirst.length; i += MAX_BLOCKS) {
+        const r = await client.writeBlocks(oldestFirst.slice(i, i + MAX_BLOCKS))
+        written += r.written
+        txHash = r.txHash ?? txHash
+      }
+      setResult({ ok: true, txHash, text: written ? `${written} blok Fuji’ye yazıldı.` : 'Bu bloklar zaten zincirdeydi.' })
     } catch (e) {
-      setResult({ ok: false, text: e instanceof Error ? e.message : 'Yazılamadı.' })
+      const reason = e instanceof Error ? e.message : 'Yazılamadı.'
+      setResult({ ok: false, txHash, text: written ? `${written} blok yazıldı, kalanı yazılamadı: ${reason}` : reason })
     } finally {
+      await refresh(client)
       setBusy(false)
     }
   }
