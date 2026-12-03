@@ -162,6 +162,13 @@ pub fn risk(sim: &Sim, q: &RiskQ, lim: &OpLimits) -> Value {
     snapshot::risk_curve(n, q.m.unwrap_or(m0).min(n))
 }
 
+/// Security tables for the current consensus settings. The exact tables are instant; `with_mc` adds the two Monte Carlo
+/// tables (formula check, unequal stake), which take a fraction of a second natively and a second or two in WebAssembly.
+/// Takes the settings by value so a server can run it without holding the simulation lock.
+pub fn security(cfg: &ConsensusConfig, seed: u64, with_mc: bool) -> Value {
+    serde_json::to_value(gc_core::security::analyse(cfg, seed, with_mc)).unwrap_or(Value::Null)
+}
+
 pub fn consensus_config(sim: &mut Sim, c: ConsensusConfig, lim: &OpLimits) -> OpResult {
     let max_n = lim.max_validators;
     if c.n < 4 || c.n > max_n || !(0.0..0.34).contains(&c.malicious_frac) || c.target_risk <= 0.0 || c.delay_min_ms >= c.delay_max_ms {

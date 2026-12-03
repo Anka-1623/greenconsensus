@@ -219,6 +219,23 @@ pub fn emission_note() -> String {
     ))
 }
 
+/// The security limit, with numbers from the exact tables of [`crate::security`] (no sampling: cheap enough for every request).
+fn security_limit(s: &Sim) -> String {
+    let r = crate::security::analyse(&s.pool.cfg, s.seed, false);
+    let design = r.matrix.iter().find(|x| (x.design_pct - r.design_pct).abs() < 0.5);
+    let stress = design
+        .map(|d| d.cells.iter().filter(|c| c.actual_pct > r.design_pct + 0.5 && c.actual_pct < 33.0).map(|c| format!("%{:.0} → {:.1e}", c.actual_pct, c.risk)).collect::<Vec<_>>().join(", "))
+        .unwrap_or_default();
+    let green = r.behaviours.iter().find(|b| b.behaviour == "Sessiz" && b.mode.starts_with("Green"));
+    let spoof = green
+        .and_then(|g| g.e_view_changes_spoofed.map(|sp| format!("Sahte enerji beyanıyla saldırgan her blokta ilk lider seçilirse blok başına ≈ {:.0} görünüm değişikliği (≈ {:.1} sn), hash-rastgele sırada ≈ {:.2}.", sp, g.extra_latency_spoofed_ms.unwrap_or(0.0) / 1000.0, g.e_view_changes_random)))
+        .unwrap_or_default();
+    format!(
+        "Güvenlik taraması (Konsensüs ekranı): k = {} saldırganın en çok %{:.0} olacağı varsayımıyla boyutlanır; gerçek saldırgan daha güçlüyse komite ele geçirme olasılığı artar ({stress}), PBFT ise %33'e kadar güvenlidir. Eşit stake varsayımı gevşerse k büyümelidir (Monte Carlo, Konsensüs ekranında). {spoof} Sessiz, geçersiz imzalı ve çifte oy veren düğümler modellendi; seçimden sonra düğüm ele geçiren uyarlanabilir saldırgan ve ağ bölünmesi modellenmedi.",
+        r.k, r.design_pct
+    )
+}
+
 pub fn limits(s: &Sim) -> Vec<Item> {
     let n = s.pool.cfg.n;
     vec![
@@ -229,6 +246,7 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L5", "varsayım", &["K1", "K2"], "CO₂ hesabı bölgeye bağlıdır (AB katsayıları). Yaşam döngüsü salımı toplamlara girmez. Elektrik şebekesi için üretim bazlı ortalama kullanılır, marjinal salım değil."),
         item("L6", "kaynaklı", &["K10", "K9"], "Enerji farkındalıklı doğrulayıcı seçimi ve blockchain tabanlı mikro şebeke pazarları literatürde var; özgünlük iddiası yoktur. Katkı, aynı iş yükünde PBFT ile yan yana ölçülmüş enerji, güvenlik riski ve gecikme ödünleşimidir."),
         item("L7", "ölçüldü", &[], "Enerji farkındalıklı lider seçimi, bu tasarımda toplam enerjiyi azaltmaz: lider yalnızca öneriyi ve onay sertifikasını imzalar, bu bloğun CPU işinin binde birinden azdır (Vaat V7'deki ölçüm). Deneydeki azalma komite boyutundan (uyarlanabilir k) gelir; bu fikir (komite örnekleme) literatürde bilinir. Enerji farkındalığının anlamlı olması için liderin ya da görev planlamasının daha büyük bir iş payı taşıması gerekir (ör. toplayıcı lider, blok zamanlaması); bu ölçülmedi."),
+        item("L8", "hesaplandı", &[], security_limit(s)),
     ]
 }
 
