@@ -91,6 +91,10 @@ impl Engine {
                 Reply::json(200, &ops::risk(&self.sim, &q, &lim))
             }
             ("GET", ["api", "security"]) => Reply::json(200, &ops::security(&self.sim.pool.cfg, self.sim.seed, query_get(query, "mc") != Some("0"))),
+            ("GET", ["api", "analysis", "sharing"]) => {
+                let sc = query_get(query, "scenario").map(str::to_string).unwrap_or_else(|| self.sim.scenarios[self.sim.scenario].id.to_string());
+                Reply::json(200, &ops::sharing_impact(self.sim.seed, &sc))
+            }
             ("POST", ["api", "consensus", "config"]) => Reply::from(body_of(body).and_then(|c| ops::consensus_config(&mut self.sim, c, &lim))),
             ("GET", ["api", "consensus", "experiment"]) => Reply::json(200, &serde_json::to_value(&self.exp).unwrap_or(Value::Null)),
             ("POST", ["api", "consensus", "experiment"]) => {
@@ -234,6 +238,20 @@ mod tests {
         assert_eq!(full["mc_check"].as_array().unwrap().len(), 6);
         assert_eq!(full["stake"].as_array().unwrap().len(), 5);
         assert!(full["mc_check"].as_array().unwrap().iter().all(|c| c["z"].as_f64().unwrap().abs() < 4.0));
+    }
+
+    #[test]
+    fn the_sharing_counterfactual_is_served_for_any_scenario() {
+        let mut e = Engine::new();
+        let (st, v) = get(&mut e, "/api/analysis/sharing?scenario=cloudy");
+        assert_eq!(st, 200);
+        assert_eq!(v["scenario"], "cloudy");
+        assert_eq!(v["paired_ok"], true);
+        assert!(v["with"]["import_kwh"].as_f64().unwrap() < v["without"]["import_kwh"].as_f64().unwrap());
+        assert_eq!(v["homes"].as_array().unwrap().len(), 20);
+        // no scenario given: the live simulation's own
+        let (_, d) = get(&mut e, "/api/analysis/sharing");
+        assert_eq!(d["scenario"], "clear");
     }
 
     #[test]

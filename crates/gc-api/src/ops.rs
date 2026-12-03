@@ -169,6 +169,11 @@ pub fn security(cfg: &ConsensusConfig, seed: u64, with_mc: bool) -> Value {
     serde_json::to_value(gc_core::security::analyse(cfg, seed, with_mc)).unwrap_or(Value::Null)
 }
 
+/// The paired counterfactual of community sharing for one scenario (two simulated days; a fraction of a second).
+pub fn sharing_impact(seed: u64, scenario: &str) -> Value {
+    serde_json::to_value(gc_core::counterfactual::sharing_impact(seed, scenario)).unwrap_or(Value::Null)
+}
+
 pub fn consensus_config(sim: &mut Sim, c: ConsensusConfig, lim: &OpLimits) -> OpResult {
     let max_n = lim.max_validators;
     if c.n < 4 || c.n > max_n || !(0.0..0.34).contains(&c.malicious_frac) || c.target_risk <= 0.0 || c.delay_min_ms >= c.delay_max_ms {

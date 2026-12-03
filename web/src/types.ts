@@ -495,3 +495,30 @@ export interface SecurityReport {
   timeout_ms: number
   notes: string[]
 }
+
+/** Paired no-sharing counterfactual (GET /api/analysis/sharing). */
+export interface SharingArm {
+  load_kwh: number
+  generation_kwh: number
+  import_kwh: number
+  export_kwh: number
+  shared_kwh: number
+  loss_kwh: number
+  storage_change_kwh: number
+  peak_import_kw: number
+  peak_export_kw: number
+  self_sufficiency_pct: number
+  local_use_pct: number
+}
+export interface SharingImpact {
+  scenario: string
+  scenario_name: string
+  with: SharingArm
+  without: SharingArm
+  paired_ok: boolean
+  homes: { id: string; has_pv: boolean; import_with_kwh: number; import_without_kwh: number; export_with_kwh: number; export_without_kwh: number }[]
+  co2_imports_avoided_kg: number
+  co2_net_kg: number
+  grid_factor_g_per_kwh: number
+  notes: string[]
+}

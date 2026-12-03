@@ -8,6 +8,7 @@ import { LOCAL } from '../engine/local'
 import { apiFetch, openReport } from '../session'
 import { SecurityPanel } from './SecurityPanel'
 import { BaselinesPanel } from './BaselinesPanel'
+import { SharingImpactPanel } from './SharingImpactPanel'
 
 const COL = { solar: 'var(--v-solar)', wind: 'var(--v-wind)', green: 'var(--v-green)', grid: 'var(--v-grid)', load: 'var(--v-load)' }
 const hx = (s: Sample[]) => s.map((x) => x.t_abs / 3600)
@@ -288,6 +289,7 @@ export function SharingView({ snap, onSelect, top }: { snap: Snapshot; onSelect:
           ))}
         </Panel>
       </div>
+      <SharingImpactPanel scenario={snap.scenario.id} />
       <Panel title="Paylaşılan güç · son 24 saat">
         <LineChart xs={hx(H)} unit="kW" height={130} xFmt={hfmt} yMin={0} series={[{ name: 'Paylaşım', color: COL.green, values: H.map((x) => x.shared_kw) }]} />
       </Panel>
