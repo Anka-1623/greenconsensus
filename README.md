@@ -455,7 +455,7 @@ flowchart TD
 | Onaylayan | tüm N doğrulayıcı | stake ağırlıklı rastgele **k** kişilik komite |
 | Mesaj/blok | N² ile büyür (hazırlık ve onay aşamalarında herkes herkese) | k² ile büyür + (N − k) sertifika mesajı |
 | Güvenlik koşulu | kötü niyetli < N/3 (deterministik) | komitede ≥ ⌈k/3⌉ saldırgan çıkma olasılığı ≤ hedef (**hesaplanır**) |
-| Lider | blok hash'inden | komite içinde, güneş fazlası en yüksek evdeki dürüst üye |
+| Lider | blok hash'inden | komite içinde, güneş fazlası en yüksek evdeki dürüst üye (etkisi [6.5](#65-enerji-farkındalıklı-lider-seçimi-tek-başına-ne-katıyor)'te ölçüldü: toplam enerjiyi azaltmaz) |
 
 ```mermaid
 sequenceDiagram
@@ -487,6 +487,17 @@ N doğrulayıcının m'si kötü niyetliyse ve k kişilik komite düzgün çekil
 
 *(Model değerleri; N = 100 satırı deneyde sayılan değerle birebir aynıdır. N = 10 ev ölçeğinde komite örneklemenin anlamı yoktur, bu yüzden deney 100 simüle doğrulayıcıyla yapılır.)*
 
+#### Referans ne kadar adil? (sertifika doğrulaması ve doğrusal BFT)
+
+PBFT referansı mesajı n² ile büyür; bu yüzden **her** küçük komite ona karşı kazanır. İki düzeltmeyle daha adil bir karşılaştırma yapılır (`gc-core/src/linear.rs`, aynı deneyde, aynı eşleşmiş kümelerde, gerçek Ed25519):
+
+1. **Sertifika doğrulaması.** Komite dışındaki n − k düğüm bloğu kabul etmeden önce onay sertifikasını doğrular. Ed25519 imzaları toplanamadığı için bu q imzadır (düğüm başına). Ana tabloda bu iş yoktu. Ölçülen: ≈ 1 250 doğrulama, ≈ 44 ms/blok (yerelde). **CPU azalması −%62'den −%53'e düşer** (komite içi −%62,3 ± 1,8 → sertifika dahil −%52,6 ± 1,5). Yani önceki başlık sayı iyimserdi.
+2. **Doğrusal (lider-merkezli) BFT, HotStuff tarzı.** Oylar liderde toplanır, lider sertifikayı herkese yayar (3 aşama). Blok başına **≈ 633 mesaj** (PBFT 15 939, Green ≈ 6 040): **mesajda Green'den ≈ 10 kat az**. Ama Ed25519 sertifikası q imza olduğundan her replika q imzayı doğrular: ölçülen CPU **PBFT'den ≈ %26 fazla** (570 ms'ye karşı 453 ms), gecikme 3 oy aşaması yüzünden ≈ 420 ms (PBFT 210, Green 259).
+
+Toplu imza (BLS, eşik imza) olsaydı replika başına tek bir toplu doğrulama gerekirdi. Bu çalışmada böyle bir kütüphane yok; pairing maliyeti **ölçülmedi**, bu yüzden bir **model**: toplu doğrulama = Ed25519'un 10 / 20 / 30 katı varsayımıyla doğrusal protokolün doğrulama işi 2 400 / 4 800 / 7 200 Ed25519-eşdeğeri, yani Green'e (≈ 6 060) göre **−%60 / −%21 / +%19**. Sonuç faktöre bağlıdır; doğruyu bilmek için gerçek bir BLS ölçümü gerekir.
+
+**Dürüst sonuç:** komite fikrinin avantajı *klasik n² PBFT* referansına göredir. Modern bir doğrusal protokole göre mesajda geridedir, CPU'da imza şemasına bağlıdır. Komite örnekleme ile doğrusal protokol ortogonaldir (ikisi birleştirilebilir), ama bu ölçülmedi. Bu bulgu Vaat V8 ve sınır L9 olarak arayüzde yazılıdır. Lider payı da burada önemlidir: doğrusal protokolde lider işin ≈ %1,5'ini (toplu imzada 1/h) yapar; yani bir lider-seçme kuralı (ör. enerji farkındalıklı) burada Green'dekinden çok daha fazla iş kaydırabilir.
+
 ### 6.3 Ödünleşim: güvenlik
 
 ![Saldırgan sayısı arttıkça komitenin ele geçirilme olasılığı](docs/img/guvenlik-odunlesimi.svg)
@@ -497,6 +508,20 @@ N doğrulayıcının m'si kötü niyetliyse ve k kişilik komite düzgün çekil
 | PBFT güvenli mi? | evet | evet | evet | evet | evet | **hayır** |
 
 Güvenlik *yalnızca saldırgan sayısı tasarım varsayımını (≤ 20) aşmazsa* PBFT kadardır. Bu ödünleşim arayüzde V1 satırında ve sınırlarda açıkça yazılır.
+
+#### Güvenlik taraması (Konsensüs ekranı, `gc-core/src/security.rs`, `GET /api/security`)
+
+Tek bir (N, f) noktasının ötesine geçen beş tablo. İlk üçü **tam** (örnekleme yok, makineden bağımsız, anında), son ikisi Monte Carlo ("Monte Carlo tablolarını hesapla" düğmesi; tarayıcıda ≈ 1,5 sn).
+
+1. **Tasarım varsayımı ↔ gerçek saldırgan.** Komite saldırganın en çok %p olduğu varsayımıyla boyutlanır (p = %10 → k = 28, %20 → 61, %25 → 76, %30 → 91). Gerçek saldırgan varsayımı aşarsa risk hızla artar: k = 61 ile %25 → 5,1e−3, %30 → 0,16. Güvenli kalmak için varsayımı yükseltmek k'yi (yani tasarrufu) azaltır: %30 varsayımı k = 91 ister (N = 100).
+2. **Ölçek.** Komite havuzdan yavaş büyür: %20 saldırganla N = 25 / 100 / 400 için k = 16 / 61 / 139, mesaj azalması −%58 / −%62 / −%88 (model). Tasarruf büyük ağlarda daha belirgindir.
+3. **Saldırgan davranışı.** Önceki modelde saldırgan yalnızca *sessizdi*. Şimdi geçersiz imza (alıcı bir doğrulama harcar ve atar) ve çifte oy (iki çelişkili imzalı oy, kanıtlanabilir suç) da maliyetlendirilir: dürüst düğümlere boşa doğrulama yaptırırlar (çifte oyda +%51), büyük havuzda (PBFT) mutlak maliyet daha yüksektir. Gerçek Ed25519 ile varsayımların doğru olduğu testle doğrulanır (çelişkili iki oyun ikisi de geçerli imzalıdır; sahte imza reddedilir).
+4. **Formül doğru mu?** Hipergeometrik ele geçirme olasılığı 6 farklı (N, f, k) için 100 000 örneklenen komiteyle karşılaştırılır; tümünde |z| < 3 (formül ile örnekleme uyuşuyor).
+5. **Eşitsiz stake.** Deneydeki *her doğrulayıcı eşit stake* varsayımı seçimi düzgün yapar. Ağırlıklı örneklemeyle (iadesiz) ve "ele geçirme = saldırgan stake'i komite stake'inin 1/3'ü" ölçütüyle: eşit, hafif yoğun ve saldırganın rastgele dağıldığı yoğun (Zipf) stake'te k = 61 yeter; ama **birkaç büyük doğrulayıcıyı** ele geçiren saldırgan (Zipf, 2 düğüm ≈ %29 stake) komiteyi k = 61'de ≈ %54 olasılıkla ele geçirir; hedef için k ≈ 77 gerekir. Yani **eşit stake varsayımı güvenlik için kritiktir**; gerçek dağıtımda stake yoğunluğu ölçülmeli ya da üst sınır konmalıdır.
+
+**Lider kuralı bir saldırı yüzeyidir.** Enerji farkındalıklı kural lideri herkese açık güneş fazlası sayılarından seçer. Saldırgan beyanını en büyük yaparsa (ya da düğümleri en iyi evlerdeyse) her blokta ilk o seçilir; komitedeki her saldırgan bir görünüm değişikliği (zaman aşımı = 3 × en büyük ağ gecikmesi = 240 ms) harcatır: N = 100, k = 61'de blok başına beklenen ≈ 12 görünüm değişikliği ≈ **2,9 sn** ek gecikme; hash-rastgele sırada yalnızca ≈ 0,25 (≈ 59 ms). Çözüm: beyan yerine sayaç imzalı ölçüm ya da en iyi birkaç adaydan hash-rastgele seçim. Bu, "enerji farkındalıklı" fikrin güvenlik bedelidir ve ölçüm/tasarımda ele alınmalıdır.
+
+**Hâlâ modellenmeyenler:** seçimden sonra düğüm ele geçiren uyarlanabilir saldırgan, ağ bölünmesi, kısmi senkron zaman aşımı ayarı.
 
 ### 6.4 Deney protokolü
 
@@ -519,6 +544,18 @@ RAPL'ı açmak (yeniden başlatmada sıfırlanır):
 ```bash
 sudo chmod a+r /sys/class/powercap/intel-rapl:0/energy_uj
 ```
+
+### 6.5 Enerji farkındalıklı lider seçimi tek başına ne katıyor?
+
+Araştırma sorusu *enerji farkındalıklı* bir mekanizmayı sorar, ama deneydeki azalma (mesaj ve CPU ≈ −%62) komite boyutundan gelir ve bu bilinen bir fikirdir. Enerji farkındalığının kendi payını ayırmak için aynı komiteler üzerinde iki lider kuralı yan yana ölçülür: **enerji farkındalıklı** (güneş fazlası en yüksek evdeki dürüst üye) ve **hash'ten rastgele** dürüst üye. İkisi de yalnızca komite içinden seçer, yani güvenlik aynıdır (karar 3).
+
+- **Gerçek güneş fazlası:** deney, canlı simülasyonla aynı tohum ve senaryoda bir gün simüle eden bir ikiz çalıştırır (`gc-core/src/surplus.rs`, 48 yarım saatlik okuma, 20 ev). Deney bloğu `i`, günün `i/blok` anında koşulur; böylece hem gündüz hem gece kapsanır (eskiden sıfır vektörü veriliyordu).
+- **Lider görevi gerçek iştir:** lider öneriyi imzalar, ilk q commit imzasından onay sertifikasını toplayıp özetini imzalar (Ed25519 + SHA-256). Bu iş ölçülen CPU süresine dahildir. Tek bir işlem tarayıcının zaman çözünürlüğünde (≈ 0,1–1 ms) ölçülemeyeceğinden birim maliyetler (imza, doğrulama, özet) birkaç yüz işlemin ortalamasıyla kalibre edilir.
+- **Kararlı sayı için 480 sentetik blok:** komite ve lider seçimi kriptosuz olduğundan, kural karşılaştırması deney blok sayısından bağımsız olarak bir simüle gün boyunca 480 komite üzerinde yapılır.
+
+**Bulgu (ölçüldü, bu makinede, açık gün, N = 100):** gündüz, güneş fazlası olan bloklarda enerji farkındalıklı lider **%100** oranında fazlası olan evde çalışır; rastgele lider yaklaşık **%26–44**. Ama lider görevi bir Green bloğunun CPU işinin yalnızca **%0,02**'sidir (≈ 40 µs / 190 ms), yani kuralın güneş fazlasına kaydırabildiği iş toplamın **≈ 0,004 yüzde puanıdır**. **Enerji farkındalıklı lider seçimi bu tasarımda toplam enerjiyi azaltmaz;** etkisi yalnızca liderin iş payı kadar olabilir. Bu, README'deki eski ✱ notunu kapatır: iddia artık kanıtsız değil, **ölçülmüş ve olumsuz** (ihmal edilebilir).
+
+**Ne yapmalı:** enerji farkındalığının anlamlı olması için görev planlamasının daha büyük bir iş payı taşıması gerekir: liderin tüm oyları toplayıp doğruladığı doğrusal bir protokol (HotStuff tarzı) ya da blokların güneş fazlası saatlerine zamanlanması. İkisi de bu çalışmada ölçülmedi; ilki için doğrusal referans ayrı bir PR'da (bkz. yol haritası).
 
 ---
 
@@ -608,12 +645,12 @@ Arayüzdeki **Sınırlar** listesi (L1–L6) ile tutarlıdır; ek olarak kod oku
 
 - **L1 — Tek makine.** Doğrulayıcılar aynı süreçte simüle edilir, ağ gecikmesi 20–80 ms düzgün dağılımdan örneklenir. Sonuç gerçek dağıtık ağın enerjisini değil, iki yöntemin aynı koşullarda *göreli* maliyetini gösterir.
 - **L2 — RAPL kapsamı.** RAPL yalnızca CPU paketini okur; ağ, bellek ve diğer bileşenler kapsam dışıdır. Gerçek ağda mesaj azalması ağ enerjisini de düşürebilir, bunu ölçmedik.
-- **L3 — Güvenlik varsayıma bağlıdır.** Saldırgan > 20/100 olursa risk PBFT'den hızlı büyür (bkz. [6.3](#63-ödünleşim-güvenlik)). Eşit stake ve rastgele dağılım varsayılır.
+- **L3 — Güvenlik varsayıma bağlıdır.** Saldırgan > 20/100 olursa risk PBFT'den hızlı büyür; eşit olmayan stake'te ve sahte enerji beyanında daha da kötüdür (bkz. [6.3](#63-ödünleşim-güvenlik), Güvenlik taraması). Eşit stake ve rastgele dağılım varsayılır.
 - **L4 — Simülasyon.** N = 100 doğrulayıcı simüle edilir; gerçek ağ kurulmadı, gerçek elektrik aktarılmadı.
 - **L5 — CO₂ bölgeye bağlıdır.** AB katsayıları; üretim bazlı ortalama (marjinal salım değil); yaşam döngüsü toplamlara girmez.
 - **L6 — Özgünlük iddiası yok.** Enerji farkındalıklı doğrulayıcı seçimi ve blockchain mikro şebeke pazarları literatürde var [K9, K10].
 - **L10 — Paylaşımın faydası enerji değil, şebeke akışıdır.** Eşleşmiş karşı-senaryo ([5.1](#51-mikro-şebekede-enerji-tahsis-sırası)): paylaşım içe/dışa alışverişi ve zirve çekişi azaltır ama kayıpları artırır; net CO₂ kazancı ≈ 0'dır, "önlenen CO₂" yalnızca ithalat sayılırsa görünür.
-- ✱ **Deneyde "güneş fazlasına göre lider" ölçülmüyor.** `run_experiment` lider seçimine güneş fazlası olarak sıfır vektörü verir; yani ölçülen azalma **komite boyutundan** (uyarlanabilir k) gelir. Sorudaki *enerji farkındalıklı* bileşen (lider = güneş fazlası en yüksek ev) yalnızca canlı zincirde çalışır ve enerjiye etkisi ayrıca ölçülmemiştir. Dolayısıyla "enerji farkındalıklı seçim enerjiyi azaltır" iddiası bugün **kanıtsızdır**; kanıtlanan, komite küçültmenin mesaj ve CPU süresini azalttığıdır.
+- ✱ **Enerji farkındalıklı lider seçimi toplam enerjiyi azaltmaz (ölçüldü, L7).** Deney artık gerçek güneş fazlası kullanır ve iki lider kuralını aynı komitelerde karşılaştırır ([6.5](#65-enerji-farkındalıklı-lider-seçimi-tek-başına-ne-katıyor)): kural görevi gündüz güneş fazlası olan eve kaydırır ama lider görevi bloğun CPU işinin ≈ %0,02'sidir. Ölçülen azalma komite boyutundan gelir, ki bu bilinen bir fikirdir.
 - ✱ **Kaynakların bir kısmı tam okunmadı.** K4, K5, K6, K7, K10'un tam metni okunmadı (künyeler doğrulandı); EUR-Lex ve ACM bu ortamdan açılmadı. `sources.rs` her kaynağın *doğrulama* notunu ayrıca taşır.
 
 **Tarayıcı kipi (Vercel) için bilinen noktalar:**
@@ -762,7 +799,7 @@ cargo test --workspace      # gc-core: 4 · gc-api: 5 · gc-server: 6
 - [ ] `.wasm` boyutunu küçültmek (`wasm-opt`, yazı tipi alt kümeleme) ve yerelde `docker build` ile imajı doğrulamak.
 - [ ] **Anlık görüntüyü küçült** — değişmeyen `ledger`/`events`/`spec` alanlarını her karede göndermemek (ek ≈ %20–30 tasarruf).
 - [ ] **RAPL ölçümü** — okuma izni verilip deney yeniden çalıştırılınca V4 satırı ve genel cevap kanıta göre güncellenir.
-- [ ] **Lider seçiminin enerji etkisini ölç** — deneye gerçek güneş fazlası vektörü verip "enerji farkındalıklı" bileşenin tek başına etkisini ayrı raporla; sınırlara ekle.
+- [x] **Lider seçiminin enerji etkisini ölç** — gerçek güneş fazlasıyla ablasyon yapıldı ([6.5](#65-enerji-farkındalıklı-lider-seçimi-tek-başına-ne-katıyor)); etki ihmal edilebilir çıktı. Sıradaki: lider-merkezli doğrusal protokolde (HotStuff tarzı) aynı ölçüm.
 - [ ] **"Gece tarifesi" araçları** 00:00'da aynı anda şarja başlıyor (~130 kW tepe); şarjları zamana yay.
 - [ ] Otomatik arayüz testleri (Playwright) ve motor için daha fazla birim test (tahsis dengesi, ledger doğrulaması, deney istatistiği).
 - [ ] Kaynakların tam metin doğrulaması (K4–K7, K10).

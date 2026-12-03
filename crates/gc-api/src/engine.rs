@@ -90,6 +90,7 @@ impl Engine {
                 let q = RiskQ { n: query_get(query, "n").and_then(|v| v.parse().ok()), m: query_get(query, "m").and_then(|v| v.parse().ok()) };
                 Reply::json(200, &ops::risk(&self.sim, &q, &lim))
             }
+            ("GET", ["api", "security"]) => Reply::json(200, &ops::security(&self.sim.pool.cfg, self.sim.seed, query_get(query, "mc") != Some("0"))),
             ("GET", ["api", "analysis", "sharing"]) => {
                 let sc = query_get(query, "scenario").map(str::to_string).unwrap_or_else(|| self.sim.scenarios[self.sim.scenario].id.to_string());
                 Reply::json(200, &ops::sharing_impact(self.sim.seed, &sc))
@@ -222,6 +223,21 @@ mod tests {
         }
         assert!(peak > 0.9, "evening rush reaches near full traffic, got {peak}");
         assert!(peak > start + 0.2, "and is clearly busier than the early afternoon start ({start})");
+    }
+
+    #[test]
+    fn security_tables_are_served_exact_instantly_and_with_monte_carlo_on_request() {
+        let mut e = Engine::new();
+        let (st, v) = get(&mut e, "/api/security?mc=0");
+        assert_eq!(st, 200);
+        assert_eq!((v["n"].as_u64(), v["k"].as_u64()), (Some(100), Some(61)));
+        assert_eq!(v["matrix"].as_array().unwrap().len(), 4);
+        assert!(v["mc_check"].as_array().unwrap().is_empty() && v["stake"].as_array().unwrap().is_empty());
+        let (st, full) = get(&mut e, "/api/security");
+        assert_eq!(st, 200);
+        assert_eq!(full["mc_check"].as_array().unwrap().len(), 6);
+        assert_eq!(full["stake"].as_array().unwrap().len(), 5);
+        assert!(full["mc_check"].as_array().unwrap().iter().all(|c| c["z"].as_f64().unwrap().abs() < 4.0));
     }
 
     #[test]
