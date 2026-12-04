@@ -135,7 +135,7 @@ function MapPanel({ snap, selected, onPick, conn, big }: { snap: Snapshot; selec
         <span><i style={{ background: '#ff8a5b' }} />doğalgaz</span>
         {big && <span>noktalar akış yönünde hareket eder · hız ∝ kW</span>}
       </div>
-      <div className="maphint">sürükle: döndür · sağ tık: kaydır · tekerlek: yakınlaş · tıkla: seç</div>
+      <div className="maphint">sürükle: döndür · sağ tık: kaydır · tekerlek: imlece yakınlaş · çift tık: odaklan · tıkla: seç</div>
     </div>
   )
 }

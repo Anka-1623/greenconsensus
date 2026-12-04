@@ -127,11 +127,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .lbl.sel { border-color: #e6edf3; box-shadow: 0 0 0 2px rgba(230,237,243,.15) }
 .lbl.asset { border-color: #3a4a58; font-size: 10px }
 .lbl.flow { border-color: #22513f; background: rgba(17,35,28,.9) }
-.maplegend { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 14px; font-size: 11px; color: var(--c-muted); z-index: 3; pointer-events: none }
+.maplegend { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 14px; font-size: 11px; color: #c3cdd6; z-index: 3; pointer-events: none; padding: 4px 8px; border-radius: 7px; background: rgba(11,15,19,.74) }
 .maplegend span { display: flex; align-items: center; gap: 6px }
 .maplegend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block }
 .maptools { position: absolute; right: 12px; top: 10px; z-index: 3; display: flex; gap: 6px; align-items: center }
-.maphint { position: absolute; right: 12px; top: 42px; z-index: 3; font-size: 10.5px; color: var(--c-dim); pointer-events: none }
+.maphint { position: absolute; right: 8px; top: 40px; z-index: 3; font-size: 10.5px; color: #c3cdd6; pointer-events: none; padding: 2px 7px; border-radius: 6px; background: rgba(11,15,19,.74) }
 .ledger { background: var(--c-panel); border: 1px solid var(--c-line); border-radius: 10px; padding: 8px 12px; font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: #9fb0bf; line-height: 1.75; flex: none }
 .ledger .h { display: flex; justify-content: space-between; font-family: "IBM Plex Sans"; font-size: 11px; color: var(--c-muted); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 2px }
 .ledger div:not(.h) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -352,7 +352,7 @@ tr.selrow td { background: #16202a }
 .m-root .map.sldwrap { height: auto; min-height: 320px; max-height: 70dvh; overflow: auto; justify-content: flex-start; align-items: flex-start }
 .m-root .sld { width: 840px; max-width: none; height: auto; flex: none }
 .m-root .maphint { display: none }
-.m-root .maplegend { flex-wrap: wrap; gap: 3px 10px; right: 12px }
+.m-root .maplegend { flex-wrap: wrap; gap: 3px 10px; right: 8px }
 .m-root .right { flex: none; border-left: 0; border-top: 1px solid var(--c-line); padding: 12px; overflow: visible }
 .m-root .panel { overflow-x: auto }
 .m-root .tablewrap { flex: none; max-height: 70dvh }
