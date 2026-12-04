@@ -7,21 +7,17 @@ import { apartment, factory, lifeguard, lounger, mall, markM, mosque, NIGHT, par
 import { container, disposeTree, glow, lamp, makeHouse, mesh, pylon, rbox, solarFarm, transformer, tree, turbine, V } from './models'
 import { ROADS } from './cityRoads'
 import { applySun, fmt, frameHeight, ortho, rig, type Rig } from './scenes'
+import { CITY, COAST, coastZ } from './countryMap'
+import { bake, buildCityBlocks, buildCountryside, gardens, paintHouses } from './surroundings'
+import { Farm } from './farm'
+import { Harbor } from './harbor'
+import { HARBOR } from './harborSim'
 import { Traffic } from './traffic'
 import { signalMode } from './trafficMode'
 import type { StepOptions } from './trafficSim'
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o)
 const C = { pos: 0x3ddc97, neg: 0xf5a524, idle: 0x51657a, blue: 0x4cc3ff, violet: 0xa78bfa, fossil: 0xff8a5b, sel: 0xe6edf3 }
-const COAST: [number, number][] = [[72, -33], [52, -35], [34, -34], [16, -37], [-4, -35], [-24, -38], [-46, -35], [-72, -37], [-90, -35], [-104, -36]]
-const coastZ = (x: number) => {
-  for (let i = 0; i < COAST.length - 1; i++) {
-    const [x1, z1] = COAST[i]
-    const [x2, z2] = COAST[i + 1]
-    if (x <= x1 && x >= x2) return z1 + ((x - x1) / (x2 - x1)) * (z2 - z1)
-  }
-  return -36
-}
 const HX = 61
 const HZ = -8
 const hillH = (x: number, y: number) => 7 * Math.exp(-((x - 3) ** 2 / 50 + (y - 12) ** 2 / 70)) + 5.5 * Math.exp(-((x - 1) ** 2 / 40 + (y + 8) ** 2 / 60)) + 3 * Math.exp(-((x + 6) ** 2 / 30 + y ** 2 / 40))
@@ -45,7 +41,15 @@ const P = (pts: [number, number][], y = 0.25) => curvePath(pts.map(([x, z]) => V
 
 const LOOK = V(-14, 6, 2)
 const FH0 = 122
-const CAM_DIR = V(30, 58, 66).normalize().multiplyScalar(170)
+// far enough back that nothing in view is behind the camera at any tilt
+const CAM_DIR = V(30, 58, 66).normalize().multiplyScalar(360)
+/** The point on the ground under the opening view (same picture as looking at LOOK): the camera turns about it. */
+const HOME = LOOK.clone().addScaledVector(CAM_DIR, -LOOK.y / CAM_DIR.y)
+/** How far the view can be moved, so it never leaves the modelled land. */
+const BOUNDS = { x0: -185, x1: 115, z0: -66, z1: 105 }
+const WHEEL_SPEED = 2.2
+const HAZE_DAY = new THREE.Color(0x4a6072)
+const HAZE_NIGHT = new THREE.Color(0x0b1117)
 
 export class CityScene {
   private R: Rig
@@ -80,6 +84,9 @@ export class CityScene {
   private slow = 0
   private frames = 0
   private traffic: Traffic
+  private farm: Farm
+  private harbor: Harbor
+  private fly: { from: THREE.Vector3; to: THREE.Vector3; z0: number; z1: number; t: number } | null = null
   private tOpt: StepOptions = { density: 0.5, flash: false, dark: false, speed: 1 }
 
   constructor(cv: HTMLCanvasElement, lay: HTMLDivElement, homes: HomeSpec[], buildings: Building[], onPick: (p: Pick) => void) {
@@ -89,9 +96,9 @@ export class CityScene {
     this.w = host.clientWidth
     this.h = host.clientHeight
     this.cam = ortho(this.w, this.h, frameHeight(this.w / this.h, FH0, 1.2))
-    this.cam.far = 600
-    this.cam.position.copy(LOOK).add(CAM_DIR)
-    this.cam.lookAt(LOOK)
+    this.cam.far = 1500
+    this.cam.position.copy(HOME).add(CAM_DIR)
+    this.cam.lookAt(HOME)
     this.cam.updateProjectionMatrix()
     this.R = rig(cv, this.w, this.h, this.cam, { bg: new THREE.Color(0x141a21), dark: true, ao: 0.9, bloom: 0.25, span: 100, bloomThreshold: 1.3 })
     this.R.r.shadowMap.autoUpdate = false
@@ -99,12 +106,18 @@ export class CityScene {
     this.R.sun.shadow.normalBias = 0.04
     this.R.sun.shadow.camera.updateProjectionMatrix()
     const s = this.R.s
+    // distant land and sea fade out instead of ending
+    s.fog = new THREE.Fog(HAZE_DAY.clone(), CAM_DIR.length() + 55, CAM_DIR.length() + 330)
 
+    const farmPlan = buildCountryside(s)
+    buildCityBlocks(s)
     this.buildGround(s)
     this.buildRoads(s)
     this.traffic = new Traffic(s)
+    this.farm = new Farm(s, farmPlan)
+    this.harbor = new Harbor(s)
     // `?debug` exposes the traffic's counters (used by the browser tests; harmless otherwise)
-    if (new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __gc?: unknown }).__gc = { focus: (x: number, z: number, zoom: number) => { this.controls.target.set(x, 0, z); this.cam.position.set(x, 0, z).add(CAM_DIR); this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); this.controls.update() }, opts: () => this.tOpt, traffic: () => this.traffic.sim.stats(), cars: () => this.traffic.sim.cars.filter((c) => c.active).map((c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.v.toFixed(2)]), lights: () => this.traffic.signalNodes().map((n) => [n.x, n.z, this.traffic.sim.light(n, 0), this.traffic.sim.light(n, 1)]) }
+    if (new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __gc?: unknown }).__gc = { focus: (x: number, z: number, zoom: number) => { this.controls.target.set(x, 0, z); this.cam.position.set(x, 0, z).add(CAM_DIR); this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); this.controls.update() }, opts: () => this.tOpt, traffic: () => this.traffic.sim.stats(), cars: () => this.traffic.sim.cars.filter((c) => c.active).map((c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.v.toFixed(2)]), lights: () => this.traffic.signalNodes().map((n) => [n.x, n.z, this.traffic.sim.light(n, 0), this.traffic.sim.light(n, 1)]), harbor: () => this.harbor.sim.stats(), farm: () => this.farm.stats() }
 
     // buildings from the engine layout
     for (const b of buildings) {
@@ -123,7 +136,7 @@ export class CityScene {
       this.bPos.set(b.id, [V(b.x, 0, b.z), Math.max(b.w, b.d) * 0.62 + 0.6])
       this.bNight.push(NIGHT.slice(n0))
     }
-    park(s, 18, 13, 18, std({ color: 0x1b4a66, roughness: 0.1, metalness: 0.2 })).position.set(2, 0, 37)
+    park(s, 18, 13, 18, std({ color: 0x2c6f92, roughness: 0.6, envMapIntensity: 0.4 })).position.set(2, 0, 37)
 
     this.buildEnergy(s)
     this.buildCamlik(s, homes)
@@ -156,11 +169,14 @@ export class CityScene {
     L('ARC', V(0, 0, 0), 'flow')
 
     this.controls = new OrbitControls(this.cam, cv)
-    this.controls.target.copy(LOOK)
+    this.controls.target.copy(HOME)
     this.controls.enableDamping = true
-    this.controls.screenSpacePanning = true
-    this.controls.minZoom = 0.8
-    this.controls.maxZoom = 7
+    // map-like: the wheel (or a pinch) zooms toward the pointer, dragging with the right button slides over the ground
+    this.controls.zoomToCursor = true
+    this.controls.screenSpacePanning = false
+    this.controls.zoomSpeed = WHEEL_SPEED
+    this.controls.minZoom = 0.7
+    this.controls.maxZoom = 18
     this.controls.minPolarAngle = 0.35
     this.controls.maxPolarAngle = 1.15
     const az = this.controls.getAzimuthalAngle()
@@ -169,6 +185,9 @@ export class CityScene {
     this.controls.saveState()
     cv.addEventListener('pointerdown', this.onDown)
     cv.addEventListener('pointerup', this.onUp)
+    cv.addEventListener('dblclick', this.onDouble)
+    // capture: runs before the controls read the speed
+    cv.addEventListener('wheel', this.onWheel, { passive: true, capture: true })
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(host)
     this.R.r.shadowMap.needsUpdate = true
@@ -178,41 +197,41 @@ export class CityScene {
   /* ---------------- construction ---------------- */
   private buildGround(s: THREE.Scene) {
     // land outline drawn in (x, -z), then rotated onto the ground
-    const pts = [V(-104, 0, 46), V(72, 0, 46), ...COAST.map(([x, z]) => V(x, 0, z))]
+    const shore = COAST.filter(([x]) => x >= CITY.x0 && x <= CITY.x1)
+    const pts = [V(CITY.x0, 0, CITY.z1), V(CITY.x1, 0, CITY.z1), ...shore.map(([x, z]) => V(x, 0, z))]
     const sh = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z)))
-    const land = mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.2, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.3, bevelSegments: 2 }), std({ color: 0x1e272f, roughness: 1 }), 0, -1.5, 0, s)
+    const land = mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.2, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.3, bevelSegments: 2 }), std({ color: 0x353f48, roughness: 1 }), 0, -1.5, 0, s)
     land.rotation.x = -Math.PI / 2
     land.castShadow = false
-    const sea = mesh(new THREE.BoxGeometry(184, 1, 20), new THREE.MeshPhysicalMaterial({ color: 0x1b4a66, roughness: 0.12, metalness: 0.1, clearcoat: 1, envMapIntensity: 1.2 }), -16, -1.0, -42, s)
-    sea.castShadow = false
-    const sand = std({ color: 0x8f8160, roughness: 1 })
-    for (let i = 0; i < COAST.length - 1; i++) {
-      const [x1, z1] = COAST[i]
-      const [x2, z2] = COAST[i + 1]
-      const sb = rbox(Math.hypot(x2 - x1, z2 - z1) + 1.5, 0.08, 2.4, sand, (x1 + x2) / 2, 0.02, (z1 + z2) / 2 + 1.1, s, 0.05)
-      sb.rotation.y = -Math.atan2(z2 - z1, x2 - x1)
-      sb.castShadow = false
-    }
     const hillGeo = new THREE.PlaneGeometry(24, 52, 24, 52)
     const hp = hillGeo.attributes.position
-    for (let i = 0; i < hp.count; i++) hp.setZ(i, Math.max(0, hillH(hp.getX(i), hp.getY(i)) - 0.4))
+    // the flat rim dips under the ground, so the two surfaces never lie on top of each other
+    for (let i = 0; i < hp.count; i++) hp.setZ(i, hillH(hp.getX(i), hp.getY(i)) - 0.4)
     hillGeo.computeVertexNormals()
-    mesh(hillGeo, std({ color: 0x2e4a36, roughness: 1, flatShading: true }), HX, 0, HZ, s).rotation.x = -Math.PI / 2
+    mesh(hillGeo, std({ color: 0x4d6a42, roughness: 1, flatShading: true }), HX, 0, HZ, s).rotation.x = -Math.PI / 2
     // green belt between the city and the solar field (west edge)
-    rbox(6, 0.05, 74, std({ color: 0x24392f, roughness: 1 }), -69, 0.03, 9, s, 0.05).castShadow = false
+    rbox(6, 0.05, 74, std({ color: 0x426039, roughness: 1 }), -69, 0.03, 9, s, 0.05).castShadow = false
     for (let z = -26; z < 44; z += 3) tree(-69 + (rnd() - 0.5) * 2, z, 0.6 + rnd() * 0.3, s, rnd() < 0.5 ? 1 : 0)
   }
 
   private buildRoads(s: THREE.Scene) {
     const asphalt = std({ color: 0x2b333c, roughness: 0.95 })
     const walk = std({ color: 0x3a434d, roughness: 1 })
+    const gravel = std({ color: 0x6a655a, roughness: 1 })
     // Same list the traffic drives on (cityRoads.ts). The cars on the carriageway are the moving traffic.
     for (const { x1, z1, x2, z2, w, marks } of ROADS) {
       const horiz = z1 === z2
       const len = horiz ? Math.abs(x2 - x1) : Math.abs(z2 - z1)
       const cx = (x1 + x2) / 2
       const cz = (z1 + z2) / 2
-      rbox(horiz ? len + w : w + 1.2, 0.06, horiz ? w + 1.2 : len + w, walk, cx, 0.03, cz, s, 0.02).castShadow = false
+      // pavements inside the city only; a country road keeps a narrow gravel shoulder
+      const lo = horiz ? Math.min(x1, x2) : Math.min(z1, z2)
+      const hi = lo + len
+      const inLo = Math.max(lo, horiz ? CITY.x0 : lo)
+      const inHi = Math.min(hi, horiz ? (cz > 20 && cz < CITY.z1 ? 58 : CITY.x1) : CITY.z1)
+      const mid = (inLo + inHi) / 2
+      rbox(horiz ? inHi - inLo + w : w + 1.2, 0.06, horiz ? w + 1.2 : inHi - inLo + w, walk, horiz ? mid : cx, 0.03, horiz ? cz : mid, s, 0.02).castShadow = false
+      rbox(horiz ? len + w : w + 0.5, 0.03, horiz ? w + 0.5 : len + w, gravel, cx, 0.012, cz, s, 0).castShadow = false
       rbox(horiz ? len + w : w, 0.08, horiz ? w : len + w, asphalt, cx, 0.05, cz, s, 0.02).castShadow = false
       if (marks)
         for (let t = 1.5; t < len - 1; t += 2.4)
@@ -280,6 +299,7 @@ export class CityScene {
       wire.add(new THREE.QuadraticBezierCurve3(ends[i], m, ends[i + 1]))
     }
     this.movers.plant = this.mover(wire, 0.07, C.fossil, 6)
+    this.buildGridLine(s)
     // wind farm RES-2
     ;[[62, -22], [64, -10], [58, 2], [66, 12]].forEach(([x, z]) => {
       const t = turbine(s)
@@ -315,15 +335,42 @@ export class CityScene {
     this.movers.camlik = this.mover(P([[59, 31.8], [59, 29.2], [22.7, 29.2], [22.7, -11.6], [16, -11.6]]), 0.055, C.pos, 6)
   }
 
+  /** The 154 kV line that brings in the national grid: pylons and wires running east, out of the picture. */
+  private buildGridLine(s: THREE.Scene) {
+    const steel = new THREE.LineBasicMaterial({ color: 0x9aa7b3, transparent: true, opacity: 0.75 })
+    const line = new THREE.Group()
+    s.add(line)
+    const route = [V(24, 0, -9), V(47, 0, -9.5), V(76, 0, -22), V(112, 0, -24), V(150, 0, -30), V(192, 0, -34), V(236, 0, -36)]
+    route.slice(2).forEach((p, i) => {
+      const py = pylon(line, 10)
+      py.position.copy(p)
+      py.scale.setScalar(1.2)
+      py.rotation.y = Math.atan2(route[i + 2].x - route[i + 1].x, route[i + 2].z - route[i + 1].z)
+      py.traverse((o) => (o.castShadow = false))
+    })
+    bake(line)
+    for (const dy of [11.6, 10.0])
+      for (let i = 0; i + 1 < route.length; i++) {
+        const a = route[i].clone().setY(dy)
+        const b = route[i + 1].clone().setY(dy)
+        const m = a.clone().lerp(b, 0.5).setY(dy - 2.2)
+        s.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.QuadraticBezierCurve3(a, m, b).getPoints(16)), steel))
+      }
+  }
+
   private buildCamlik(s: THREE.Scene, homes: HomeSpec[]) {
     const g = new THREE.Group()
     s.add(g)
+    const houses: THREE.Object3D[] = []
+    const plots: { x: number; z: number; row: 0 | 1 }[] = []
     homes.forEach((hm, i) => {
       const row = i < 10 ? 0 : 1
       const x = 26 + (i % 10) * 3.3
       const z = 31 + row * 8
       this.homePos.set(hm.id, V(x, 0, z))
-      const house = makeHouse({ pv: hm.pv_kwp > 0, ev: !!hm.ev, battery: hm.battery_kwh > 0, heatPump: false, annex: false, carport: false })
+      const house = makeHouse({ pv: hm.pv_kwp > 0, ev: !!hm.ev, battery: hm.battery_kwh > 0, heatPump: false, annex: false, carport: false, pvSide: row === 1 ? 1 : 0 }) // arrays face south
+      houses.push(house)
+      plots.push({ x, z, row })
       house.scale.setScalar(0.5)
       house.position.set(x - 0.35, 0.05, z)
       if (row === 1) {
@@ -339,6 +386,8 @@ export class CityScene {
       const zf = row === 0 ? z + 1.3 : z - 1.3
       this.drops.set(hm.id, this.mover(P([[x, 35], [x, zf]]), 0.035, C.idle, 2))
     })
+    paintHouses(houses)
+    gardens(s, plots)
     this.mover(P([[24, 35], [58.5, 35], [58.5, 33.2]]), 0.05, C.idle, 0)
     const tr = transformer(s)
     tr.position.set(60, 0, 33)
@@ -363,13 +412,13 @@ export class CityScene {
   private buildLife(s: THREE.Scene) {
     // beach: loungers and umbrellas instead of trees
     const umb = [0xc4523a, 0xf3e2a0, 0x2f7fd8, 0xf6f6f4, 0x1f9d61]
-    for (let x = -100; x < 8; x += 3.6) {
+    for (let x = -100; x < HARBOR.x0 - 2; x += 3.6) {
       const z = coastZ(x) + 1.3
       lounger(s, x, z, Math.PI, pick([0xf6f6f4, 0x2f7fd8]))
       lounger(s, x + 0.7, z, Math.PI, pick([0xf6f6f4, 0x2f7fd8]))
       umbrella(s, x + 0.35, z + 0.15, pick(umb))
     }
-    for (const x of [-88, -58, -30, -2]) lifeguard(s, x + 1.8, coastZ(x) + 1.2)
+    for (const x of [-88, -58]) lifeguard(s, x + 1.8, coastZ(x) + 1.2)
     // street lamps along the boulevard and the coastal road
     for (let x = -96; x < 50; x += 7) {
       lamp(s, x, 6.2)
@@ -384,6 +433,46 @@ export class CityScene {
   /* ---------------- interaction ---------------- */
   private onDown = (e: PointerEvent) => {
     this.down = { x: e.clientX, y: e.clientY }
+    this.fly = null
+    // a pinch already scales with the fingers; only the wheel needs the extra speed
+    this.controls.zoomSpeed = e.pointerType === 'touch' ? 1 : WHEEL_SPEED
+  }
+
+  private onWheel = () => {
+    this.fly = null
+    this.controls.zoomSpeed = WHEEL_SPEED
+  }
+
+  /** Double click: glide to that spot and zoom in on it. */
+  private onDouble = (e: MouseEvent) => {
+    const rect = this.cv.getBoundingClientRect()
+    const rc = new THREE.Raycaster()
+    rc.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), this.cam)
+    const to = rc.ray.intersectPlane(new THREE.Plane(V(0, 1, 0), 0), V(0, 0, 0))
+    if (to) this.flyTo(to, Math.min(this.controls.maxZoom, Math.max(6, this.cam.zoom * 1.8)))
+  }
+
+  private flyTo(to: THREE.Vector3, zoom: number) {
+    this.fly = { from: this.controls.target.clone(), to, z0: this.cam.zoom, z1: zoom, t: 0 }
+  }
+
+  /** Moves the target (keeping the viewing angle) and zooms, one frame of a glide; then keeps the view on the land. */
+  private steer(dt: number) {
+    const t = this.controls.target
+    const shift = V(0, 0, 0)
+    const f = this.fly
+    if (f) {
+      f.t = Math.min(1, f.t + dt / 0.45)
+      const k = f.t * f.t * (3 - 2 * f.t)
+      shift.copy(f.from).lerp(f.to, k).sub(t)
+      this.cam.zoom = f.z0 * (f.z1 / f.z0) ** k
+      this.cam.updateProjectionMatrix()
+      if (f.t >= 1) this.fly = null
+    }
+    shift.x += THREE.MathUtils.clamp(t.x + shift.x, BOUNDS.x0, BOUNDS.x1) - (t.x + shift.x)
+    shift.z += THREE.MathUtils.clamp(t.z + shift.z, BOUNDS.z0, BOUNDS.z1) - (t.z + shift.z)
+    t.add(shift)
+    this.cam.position.add(shift)
   }
 
   private onUp = (e: PointerEvent) => {
@@ -402,13 +491,11 @@ export class CityScene {
   focus(p: Pick) {
     const t = p.type === 'home' ? this.homePos.get(p.id) : p.type === 'building' ? this.bPos.get(p.id)?.[0] : undefined
     if (!t) return
-    this.controls.target.copy(t)
-    this.cam.position.copy(t).add(CAM_DIR)
-    this.cam.zoom = Math.max(this.cam.zoom, 2.6)
-    this.cam.updateProjectionMatrix()
+    this.flyTo(t.clone(), Math.max(this.cam.zoom, 6))
   }
 
   resetView() {
+    this.fly = null
     this.controls.reset()
   }
 
@@ -433,7 +520,10 @@ export class CityScene {
     this.last = now
     const dt = Math.min(this.clock.getDelta(), 0.1)
     this.controls.update()
+    this.steer(dt)
     this.traffic.update(dt, this.tOpt)
+    this.harbor.update(dt, this.tOpt.speed)
+    this.farm.update(dt)
     for (const r of this.rotors) r.r.rotation.z -= dt * this.rot[r.k]
     for (const m of [...Object.values(this.movers), ...this.drops.values()]) {
       if (!m.speed || !m.dots.length) continue
@@ -478,11 +568,15 @@ export class CityScene {
       dark: mode === 'blackout',
       speed: snap.time.paused ? 0 : snap.time.speed >= 600 ? 1.8 : snap.time.speed >= 60 ? 1 : 0.6,
     }
+    // tractors keep to the simulated clock
+    this.farm.sync(snap.time.day, snap.time.h, snap.time.speed, snap.time.paused)
     const sk = `${Math.round(snap.weather.sun_az / 2)}|${Math.round(snap.weather.sun_elev)}`
     if (sk !== this.sunKey) {
       this.sunKey = sk
       const day = applySun(this.R, LOOK, 150, snap.weather.sun_az, snap.weather.sun_elev, true)
       this.dayK = day
+      ;(this.R.s.fog as THREE.Fog).color.copy(HAZE_NIGHT).lerp(HAZE_DAY, day)
+      ;(this.R.s.background as THREE.Color).copy(HAZE_NIGHT).lerp(HAZE_DAY, day)
       for (const n of NIGHT) n.m.emissiveIntensity = (1 - day) * n.k
       this.darkKey = ''
       this.R.r.shadowMap.needsUpdate = true
@@ -621,9 +715,12 @@ export class CityScene {
     this.ro.disconnect()
     this.cv.removeEventListener('pointerdown', this.onDown)
     this.cv.removeEventListener('pointerup', this.onUp)
+    this.cv.removeEventListener('dblclick', this.onDouble)
+    this.cv.removeEventListener('wheel', this.onWheel, { capture: true })
     this.controls.dispose()
     this.labels.forEach((l) => l.el.remove())
     this.traffic.dispose()
+    this.harbor.dispose()
     NIGHT.length = 0
     this.R.r.dispose()
   }

@@ -27,7 +27,8 @@ export class Traffic {
   private disposables: { dispose(): void }[] = []
 
   constructor(scene: THREE.Scene) {
-    this.sim = new TrafficSim(ROADS, ROUNDS, LOW_POWER ? 22 : 46)
+    // the roads run well past the city, so some cars are always out there: the cap allows for that
+    this.sim = new TrafficSim(ROADS, ROUNDS, LOW_POWER ? 28 : 56)
     scene.add(this.group)
     this.buildCars()
     this.buildSignals()

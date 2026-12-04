@@ -88,6 +88,7 @@ railway domain -s greenconsensus
 ```bash
 cargo test --workspace --release      # gc-core 35 · gc-api 10 · gc-server 6
 cd web && npm run test:traffic        # traffic model, without a browser
+cd web && npm run test:life           # harbour and tractor logic, without a browser
 cd web && npx tsc -b --noEmit         # types
 cd contracts && npm test              # contract and Vercel function on a local chain (npm install in web/ and contracts/ first)
 ```

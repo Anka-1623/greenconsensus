@@ -90,7 +90,15 @@ Cars drive in lanes, queue and stop at traffic lights. This is a **visual model*
 - Lights are only at the 8 large junctions; small T junctions use priority. At night (23:30–05:00) lights flash amber; in a power cut they go dark.
 - `npm run test:traffic` checks without a browser that cars never overlap, never run a red light and never deadlock.
 
-Not modelled: lane changes, overtaking, pedestrians, green waves. At most 46 cars (22 on phones).
+The roads run on into the countryside, so cars arrive from and leave for places out of sight. Not modelled: lane changes, overtaking, pedestrians, green waves. At most 56 cars (28 on phones).
+
+## Scenery
+
+The sea, beach, harbour, farmland, villages, hills, the 154 kV line to the horizon, and the squares, courts, car parks and gardens between the buildings are **decoration** ([`surroundings.ts`](../web/src/three/surroundings.ts)). So are the ships and tractors. None of it is in the engine's layout, uses or generates energy (no fuel or emissions are counted for ships or tractors), or can be selected. The simulation covers the buildings, plants and Çamlık homes only.
+
+- **Harbour** ([`harborSim.ts`](../web/src/three/harborSim.ts)): ferries, a freighter and small boats arrive from the open sea, wait at anchor, come in, tie up, back out and leave, one under way at a time. Their pace follows the traffic (stopped when paused, faster at 600×), not a timetable.
+- **Tractors** ([`farmSim.ts`](../web/src/three/farmSim.ts)): one per village, following the **simulated clock**: 07:00–11:30 and 13:00–17:30, a different field in turn. Turned soil stays dark and fades before the field is due again.
+- `npm run test:life` checks without a browser that vessels never touch each other, the quay or the breakwaters, and that tractors stay on tracks and fields, off the roads and out of the villages.
 
 ## Checked against real data
 

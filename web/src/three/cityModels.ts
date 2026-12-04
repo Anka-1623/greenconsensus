@@ -365,7 +365,7 @@ export function school(parent: THREE.Object3D, w: number, d: number, floors: num
 export function park(parent: THREE.Object3D, w: number, d: number, n: number, water: THREE.Material) {
   const g = new THREE.Group()
   parent.add(g)
-  rbox(w, 0.06, d, std({ color: 0x2b4a35, roughness: 1 }), 0, 0.04, 0, g, 0.05).castShadow = false
+  rbox(w, 0.06, d, std({ color: 0x4d7040, roughness: 1 }), 0, 0.04, 0, g, 0.05).castShadow = false
   rbox(w * 0.9, 0.03, 0.5, std({ color: 0x8f8775, roughness: 1 }), 0, 0.08, 0, g, 0).castShadow = false
   mesh(new THREE.CylinderGeometry(Math.min(w, d) * 0.15, Math.min(w, d) * 0.15, 0.05, 32), water, w * 0.22, 0.09, -d * 0.18, g)
   for (let i = 0; i < n; i++) tree((rnd() - 0.5) * w * 0.9, (rnd() - 0.5) * d * 0.85, 0.7 + rnd() * 0.4, g, rnd() < 0.3 ? 1 : 0)

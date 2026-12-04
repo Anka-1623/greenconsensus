@@ -226,9 +226,11 @@ export interface HouseOpts {
   heatPump?: boolean
   annex?: boolean
   carport?: boolean
+  /** which roof slope carries the array: 0 the front (door side), 1 the back */
+  pvSide?: 0 | 1
 }
 
-export function makeHouse({ pv = true, ev = true, evHome = true, battery = true, heatPump = true, annex = true, carport = true }: HouseOpts = {}) {
+export function makeHouse({ pv = true, ev = true, evHome = true, battery = true, heatPump = true, annex = true, carport = true, pvSide = 0 }: HouseOpts = {}) {
   const g = new THREE.Group()
   const W = 4
   const D = 3.2
@@ -263,12 +265,15 @@ export function makeHouse({ pv = true, ev = true, evHome = true, battery = true,
     slabs.push(slab)
   }
   rbox(Ws + 0.04, 0.1, 0.26, M.roof, 0, top + RH + 0.1, 0, g, 0.03)
-  rbox(0.42, 1.1, 0.42, M.wall, 1.15, top + RH - 0.15, -0.65, g, 0.03)
-  rbox(0.52, 0.08, 0.52, M.roof, 1.15, top + RH + 0.44, -0.65, g, 0.02)
-  if (pv) for (let r = 0; r < 2; r++) for (let c = 0; c < 5; c++) pvModule(0.78, 1.0, slabs[0], -1.64 + c * 0.82, thk / 2 + 0.07, -0.55 + r * 1.04)
+  const chz = pvSide ? 0.65 : -0.65 // the chimney stands on the slope without panels
+  rbox(0.42, 1.1, 0.42, M.wall, 1.15, top + RH - 0.15, chz, g, 0.03)
+  rbox(0.52, 0.08, 0.52, M.roof, 1.15, top + RH + 0.44, chz, g, 0.02)
+  if (pv) for (let r = 0; r < 2; r++) for (let c = 0; c < 5; c++) pvModule(0.78, 1.0, slabs[pvSide], -1.64 + c * 0.82, thk / 2 + 0.07, -0.55 + r * 1.04)
   windowUnit(0.9, 0.95, g, -1.15, B + 1.35, D / 2)
   windowUnit(0.9, 0.95, g, 1.2, B + 1.35, D / 2)
   windowUnit(0.5, 0.5, g, W / 2, top + 0.5, 0, Math.PI / 2, false)
+  // a house seen from behind (the array is there) needs windows on that wall too
+  if (pvSide) for (const x of [-1.05, 1.05]) windowUnit(0.9, 0.95, g, x, B + 1.35, -D / 2, Math.PI)
   rbox(0.78, 1.62, 0.1, M.frame, 0, B + 0.82, D / 2 + 0.02, g, 0.02)
   rbox(0.66, 1.52, 0.06, M.door, 0, B + 0.78, D / 2 + 0.06, g, 0.015)
   rbox(1.1, 0.06, 0.55, M.frame, 0, B + 1.86, D / 2 + 0.26, g, 0.02)
