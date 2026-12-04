@@ -457,9 +457,22 @@ Simülasyon modellerden kurulu (açık gökyüzü ışınımı, bulut çarpanı,
 | **PV, iklim kapsamı** | gerçek Kasım ortalaması 3,03 kWh/kWp/gün; senaryolar gerçek gün dağılımında %69 (açık), %46 (parçalı bulutlu), %28 (kapalı), %90 (soğuk-açık) | kısmen: makul kapsıyor |
 | **Sıcaklık** | gerçek ortalama 4,4 °C; açık/bulutlu/kapalı senaryolar +2…+4 K sıcak, soğuk senaryo (0 °C) gerçeğe en yakın | kısmen: ısıtma yükü olduğundan az çıkmış olabilir |
 | **Rüzgâr** | gerçek 10 m rüzgârı ortalama 1,6 m/s (en çok 7,7); simülasyonun türbin eğrisinde gerçek kapasite faktörü **%0,6** (en iyimser 1,4× yükseklik çarpanıyla %1,3). Senaryolar ortalama 5,5 / 6,5 / 11 / 3 m/s varsayar: kapasite faktörü %17 / %30 / %94 / %1 | **uyumsuz**: RES-1/RES-2 üretimi bu konum ve mevsimde kat kat fazla (sırt hattı daha rüzgârlı olabilir; bu ölçüm değil varsayım) |
-| **Yük profilleri** | ev ve bina yükleri (konut akşam tepesi, ofis, AVM, fabrika vardiyaları) model varsayımı; açık/Türkiye'ye ait yük verisi bulunamadı | **doğrulanmadı** |
+| **Ev yükü biçimi** (taban + cihaz) | ölçülmüş 6 konutla (aşağıda) korelasyon **0,51**; simülasyon tepesi 19:00, gerçekte 12:00; akşam/gündüz oranı 2,46 ↔ 0,97 | **uyumsuz**: akşam tepesi fazla vurgulanmış |
+| **Ev yükü büyüklüğü** | taban + cihaz 16,9 kWh/gün (9,4–23,6) ↔ ölçülen 13,6 (7,7–21,0); yıllığa çevrilince simüle evlerin %90'ı 4 000 kWh'yi aşar, Türkiye'de ≈%6 | kısmen: ölçülen aralıkta, Türkiye ortalamasının üstünde |
+| **Isı pompası** | soğuk senaryoda 41,5 kWh/gün (4 senaryo ort. 25,7) ↔ ölçülen 25,0 ve 10,0 | **uyumsuz**: fazla |
+| **Elektrikli araç şarjı** | 12,3 kWh/gün ↔ ölçülen 3,1 (tek ev) | kısmen: tek ev, yalnız büyüklük kontrolü |
+| **Şehir binası yükleri** | apartman blokları, ofis, AVM, fabrika vardiyaları model varsayımı; açık/Türkiye'ye ait veri bulunamadı | **doğrulanmadı** |
 
 **Sonuç:** PV tarafı gerçek veriye iyi uyar. Rüzgâr tarafı uymaz ve sıcaklık senaryoları ılıktır; bu iki bulgu, rüzgâr türbini (RES-1, RES-2) ve ısı pompası çıktılarına dayanan her sayıyı etkiler. Düzeltme (senaryo rüzgârı ve sıcaklığının gerçek dağılıma göre yeniden ayarlanması) demonun görünümünü ve tüm raporlardaki sayıları değiştirir; bu yüzden bu PR'da **yapılmadı**, ayrı bir karar olarak bırakıldı. PVGIS saat damgası yorumu (saatin başı mı ortası mı) ≈ ±20 dk belirsizdir.
+
+**Ev yükleri (Aralık 2026).** Önceki sürümde "veri bulunamadı" diye doğrulanmamış kalan ev yükleri iki gerçek kaynakla karşılaştırıldı:
+
+- **Ölçülmüş evler:** Open Power System Data'nın *Household Data* paketi (CoSSMic projesi, ISC Konstanz; CC-BY 4.0): Konstanz'da 6 konutun saatlik kümülatif sayaçları (şebeke, GES, ısı pompası, elektrikli araç, çamaşır/bulaşık makinesi, buzdolabı). Aynı pencere (12 Kasım – 12 Aralık, 2015–2018), 28–124 gün/konut. `scripts/fetch_household_load.py` türetilmiş özeti yazar (`data/household-load-summary.json`). Sayaç düzeni veriden kontrol edildi: konut 1'in GES'i ve ısı pompası ayrı sayaçtadır (öğlen 5–6 kW GES'te bile şebekeden çekiş düşmez; ısı pompası kış saatlerinin %79'unda ev çekişinden büyüktür), konut 3/4/6 GES'ini öz tüketir (tüketim = çekilen − verilen + GES).
+- **Türkiye ölçeği:** saatlik Türk hane profili bulunamadı; yalnız yıllık dağılım var: EPDK'nın sübvansiyonlu tarife limitleri, 2026'da 4 000 kWh (≈43 milyon mesken abonesinin ≈2,5 milyonu aşar, ≈%6) ve 2027'de 3 000 kWh (44,2 milyonun %14,7'si).
+
+Simülasyon tarafı: 20 ev, dört senaryonun her birinde bir gün; ev başına `base_kw + dev_kw` (taban + cihaz), `heat_kw`, `ev_kw` 5 dakikada bir toplanır. Biçim karşılaştırmasında her ev kendi günlük ortalamasına bölünür (1 = ortalama bir saat).
+
+**Sonuç:** model ev yükünü **akşama fazla yığar** (gerçek evlerde gün boyu daha düz bir yük ve öğlen bir tepe var) ve **büyük tutar** (taban + cihaz ölçülen Alman evlerinin üst yarısında, Türkiye ortalamasının açıkça üstünde; ısı pompası gerçeğe en yakın sıcaklıktaki soğuk senaryoda ölçülen evlerin 1,7–4 katı; 20 evden 15'inin ısı pompalı, 13'ünün araçlı olması da bir tasarım varsayımı). Gerçek evler Alman haneleridir; Türk hanelerinin akşam alışkanlığı farklı olabilir, bu yüzden biçim bulgusu kesin hüküm değil kanıttır. Paylaşım sonuçları (kendine yeterlilik %47–75, şebekeyle alışveriş −%34–67) bu sapmalara duyarlıdır, etkinin yönü ayrıca ölçülmedi. Model bu karşılaştırmaya göre **ayarlanmadı**; yük profilinin yeniden ayarlanması rüzgâr/sıcaklık gibi ayrı bir karardır (demonun ve raporların sayılarını değiştirir).
 
 ---
 
@@ -688,7 +701,7 @@ Arayüzdeki **Sınırlar** listesi (L1–L6) ile tutarlıdır; ek olarak kod oku
 - **L10 — Paylaşımın faydası enerji değil, şebeke akışıdır.** Eşleşmiş karşı-senaryo ([5.1](#51-mikro-şebekede-enerji-tahsis-sırası)): paylaşım içe/dışa alışverişi ve zirve çekişi azaltır ama kayıpları artırır; net CO₂ kazancı ≈ 0'dır, "önlenen CO₂" yalnızca ithalat sayılırsa görünür.
 - ✱ **Enerji farkındalıklı lider seçimi toplam enerjiyi azaltmaz (ölçüldü, L7).** Deney artık gerçek güneş fazlası kullanır ve iki lider kuralını aynı komitelerde karşılaştırır ([6.5](#65-enerji-farkındalıklı-lider-seçimi-tek-başına-ne-katıyor)): kural görevi gündüz güneş fazlası olan eve kaydırır ama lider görevi bloğun CPU işinin ≈ %0,02'sidir. Ölçülen azalma komite boyutundan gelir, ki bu bilinen bir fikirdir.
 - ✱ **Kaynakların bir kısmı tam okunmadı.** K4, K5, K6, K7, K10'un tam metni okunmadı (künyeler doğrulandı); EUR-Lex ve ACM bu ortamdan açılmadı. `sources.rs` her kaynağın *doğrulama* notunu ayrıca taşır.
-- ✱ **Üretim ve hava gerçek veriyle karşılaştırıldı, tümü uymuyor ([5.5](#55-gerçek-veriyle-doğrulama-pvgis)).** PV iyi uyar; rüzgâr senaryoları gerçek rüzgârın kat kat üstündedir, sıcaklık senaryoları 2–4 K ılıktır, yük profilleri doğrulanmadı (L11).
+- ✱ **Üretim ve hava gerçek veriyle karşılaştırıldı, tümü uymuyor ([5.5](#55-gerçek-veriyle-doğrulama-pvgis)).** PV iyi uyar; rüzgâr senaryoları gerçek rüzgârın kat kat üstündedir, sıcaklık senaryoları 2–4 K ılıktır. Ev yükleri ölçülmüş evlerle ve Türkiye dağılımıyla karşılaştırıldı: akşam tepesi fazla, yük büyük, ısı pompası fazla; şehir binası yükleri doğrulanmadı (L11).
 
 **Tarayıcı kipi (Vercel) için bilinen noktalar:**
 
@@ -862,6 +875,9 @@ Tam künyeler, "bu projenin aldığı şey" ve "nasıl doğrulandı" notlarıyla
 | **K8** | CCRI (2022), *The Merge* | konsensüs tasarımının enerjiye etkisi (−%99,988) | PDF indirilip tablolar okundu (sipariş edilmiş rapor) |
 | **K9** | Mengelkamp vd. (2018), *Brooklyn Microgrid*, Applied Energy 210 | blockchain mikro şebeke pazarı öncülü | DOI çözüldü, tam metin okunmadı |
 | **K10** | Saleh & Cevik (2025), Sensors 25(21) 6622 | enerji farkındalıklı doğrulayıcı seçimi önceden önerilmiş | yalnızca arama özeti görüldü |
+| **K11** | JRC (2022), PVGIS 5.2 seriescalc (SARAH2, ERA5), Ankara 2015–2020 | PV, sıcaklık ve rüzgârın gerçek veriyle karşılaştırılması | API yanıtı alındı, türetilmiş özet kaydedildi |
+| **K12** | Open Power System Data (2020), *Household Data* 2020-04-15 (CoSSMic, ISC Konstanz), CC-BY 4.0 | ev yüklerinin (taban + cihaz, ısı pompası, araç) ölçülmüş 6 konutla karşılaştırılması | CSV indirildi, sayaç düzeni veriden kontrol edildi, türetilmiş özet kaydedildi |
+| **K13** | EPDK mesken tüketim limitleri: 2026 4 000 kWh (CNBC-e, 31.10.2025), 2027 3 000 kWh (Daily Sabah, 30.10.2026) | ev yükü büyüklüğünün Türkiye dağılımıyla karşılaştırılması | iki haber sayfası okundu; EPDK kurul kararı okunmadı |
 
 ---
 

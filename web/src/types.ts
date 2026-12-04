@@ -547,6 +547,42 @@ export interface Validation {
   }
   scenarios: { id: string; name: string; yield_mean: number; yield_sd: number; real_percentile: number; t_mean_c: number; t_range_c: number; wind_mean_ms: number; wind_cf: number }[]
   clear_profile: { sim_w: number[]; real_w: number[]; corr: number; nrmse_pct: number; peak_w_sim: number; peak_w_real: number; peak_hour_sim: number; peak_hour_real: number; yield_sim: number; yield_real: number }
+  /** Simulated home loads against measured homes (OPSD, Konstanz) and the Turkish consumption distribution. */
+  loads: {
+    source: string
+    url: string
+    retrieved: string
+    place: string
+    window: string
+    real_homes: { id: string; description: string; years: number[]; days: number; interpolated_share_pct: number; total_kwh_day: number; base_kwh_day: number; heat_pump_kwh_day: number; ev_kwh_day: number; peak_hour: number }[]
+    sim_shape: number[]
+    real_shape: number[]
+    corr: number
+    peak_hour_sim: number
+    peak_hour_real: number
+    evening_to_day_sim: number
+    evening_to_day_real: number
+    night_share_sim_pct: number
+    night_share_real_pct: number
+    sim_base_mean: number
+    sim_base_min: number
+    sim_base_max: number
+    real_base_mean: number
+    real_base_min: number
+    real_base_max: number
+    sim_over_3000_pct: number
+    sim_over_4000_pct: number
+    tr_over_3000_pct: number
+    tr_over_4000_pct: number
+    sim_hp_homes: number
+    sim_hp_kwh_day_cold: number
+    sim_hp_kwh_day_mean: number
+    real_hp_kwh_day: number[]
+    sim_ev_homes: number
+    sim_ev_kwh_day: number
+    real_ev_kwh_day: number
+    sim_days: number
+  }
   findings: { id: string; text: string; status: 'ok' | 'partial' | 'fail' | 'unvalidated' }[]
   notes: string[]
 }
