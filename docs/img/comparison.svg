@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 350" width="860" height="350" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">PBFT, committee consensus and linear BFT compared</title><desc id="d">Messages per block: PBFT 15,939, committee 5,979, linear BFT 633. CPU per block including certificate checks: 439, 209 and 572 ms. Mean latency: 210, 262 and 423 ms.</desc>
+<rect x="0.5" y="0.5" width="859" height="349" rx="12" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="28" y="34" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">What the committee wins, and what it costs</text>
+<text x="28" y="55" font-size="12.5" fill="#59636e" text-anchor="start" font-weight="400">100 validators, 20 Byzantine, committee of 61. Lower is better in all three panels.</text>
+<rect x="28" y="72" width="11" height="11" rx="3" fill="#257de0"/>
+<text x="45" y="82" font-size="12.5" fill="#1f2328" text-anchor="start" font-weight="400">PBFT (everyone votes)</text>
+<rect x="213.9" y="72" width="11" height="11" rx="3" fill="#f47230"/>
+<text x="230.9" y="82" font-size="12.5" fill="#1f2328" text-anchor="start" font-weight="400">GreenConsensus (committee)</text>
+<rect x="434.3" y="72" width="11" height="11" rx="3" fill="#00b894"/>
+<text x="451.3" y="82" font-size="12.5" fill="#1f2328" text-anchor="start" font-weight="400">Linear BFT (HotStuff style)</text>
+<text x="28" y="114" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Messages per block</text>
+<path d="M50 306V146Q50 142 54 142H92Q96 142 96 146V306Z" fill="#257de0"/>
+<text x="73" y="134" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">15,939</text>
+<text x="73" y="325" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">PBFT</text>
+<path d="M124 306V248.5Q124 244.5 128 244.5H166Q170 244.5 170 248.5V306Z" fill="#f47230"/>
+<text x="147" y="236.5" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">5,979</text>
+<text x="147" y="325" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">Committee</text>
+<path d="M198 306V303.5Q198 299.5 202 299.5H240Q244 299.5 244 303.5V306Z" fill="#00b894"/>
+<text x="221" y="291.5" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">633</text>
+<text x="221" y="325" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">Linear</text>
+<line x1="28" y1="306.5" x2="278" y2="306.5" stroke="#d1d9e0" stroke-width="1"/>
+<text x="305" y="114" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">CPU time per block</text>
+<path d="M327 306V184.1Q327 180.1 331 180.1H369Q373 180.1 373 184.1V306Z" fill="#257de0"/>
+<text x="350" y="172.1" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">439 ms</text>
+<text x="350" y="325" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">PBFT</text>
+<path d="M401 306V250.1Q401 246.1 405 246.1H443Q447 246.1 447 250.1V306Z" fill="#f47230"/>
+<text x="424" y="238.1" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">209 ms</text>
+<text x="424" y="325" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">Committee</text>
+<path d="M475 306V146Q475 142 479 142H517Q521 142 521 146V306Z" fill="#00b894"/>
+<text x="498" y="134" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">572 ms</text>
+<text x="498" y="325" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">Linear</text>
+<line x1="305" y1="306.5" x2="555" y2="306.5" stroke="#d1d9e0" stroke-width="1"/>
+<text x="582" y="114" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Latency (simulated network)</text>
+<path d="M604 306V228.6Q604 224.6 608 224.6H646Q650 224.6 650 228.6V306Z" fill="#257de0"/>
+<text x="627" y="216.6" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">210 ms</text>
+<text x="627" y="325" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">PBFT</text>
+<path d="M678 306V208.4Q678 204.4 682 204.4H720Q724 204.4 724 208.4V306Z" fill="#f47230"/>
+<text x="701" y="196.4" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">262 ms</text>
+<text x="701" y="325" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">Committee</text>
+<path d="M752 306V146Q752 142 756 142H794Q798 142 798 146V306Z" fill="#00b894"/>
+<text x="775" y="134" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">423 ms</text>
+<text x="775" y="325" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">Linear</text>
+<line x1="582" y1="306.5" x2="832" y2="306.5" stroke="#d1d9e0" stroke-width="1"/>
+</svg>

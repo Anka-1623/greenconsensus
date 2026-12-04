@@ -3,7 +3,7 @@
 #   docker run --rm -p 8080:8080 greenconsensus      # → http://localhost:8080
 #
 # Runtime settings (all optional): PORT, HOST, GC_MAX_SESSIONS, GC_SESSION_TTL_MIN, GC_MAX_SPEED,
-# GC_MAX_VALIDATORS, GC_MAX_EXPERIMENT_BLOCKS, GC_CORS_ORIGIN. See README "Canlıya alma".
+# GC_MAX_VALIDATORS, GC_MAX_EXPERIMENT_BLOCKS, GC_CORS_ORIGIN. See docs/running.md.
 
 # ---- 1) web UI -------------------------------------------------------------
 FROM node:22-bookworm-slim AS web

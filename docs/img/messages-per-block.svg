@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" width="860" height="400" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">Messages per block: PBFT and GreenConsensus</title><desc id="d">PBFT messages grow quadratically with the number of validators; the committee grows more slowly. At N=100 it is 15,939 against 5,979 (62% fewer).</desc>
+<rect x="0.5" y="0.5" width="859" height="399" rx="12" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="28" y="34" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Messages per block as the network grows</text>
+<text x="28" y="55" font-size="12.5" fill="#59636e" text-anchor="start" font-weight="400">Model. 20% attackers, target failure risk ≤ 1e-6. PBFT: k = N. Committee: smallest k meeting the target.</text>
+<rect x="28" y="72" width="11" height="11" rx="3" fill="#257de0"/>
+<text x="45" y="82" font-size="12.5" fill="#1f2328" text-anchor="start" font-weight="400">PBFT</text>
+<rect x="96.6" y="72" width="11" height="11" rx="3" fill="#f47230"/>
+<text x="113.6" y="82" font-size="12.5" fill="#1f2328" text-anchor="start" font-weight="400">GreenConsensus</text>
+<line x1="80" y1="342" x2="710" y2="342" stroke="#e6e8eb" stroke-width="1"/>
+<text x="70" y="346" font-size="11.5" fill="#59636e" text-anchor="end" font-weight="400">0</text>
+<line x1="80" y1="271.7" x2="710" y2="271.7" stroke="#e6e8eb" stroke-width="1"/>
+<text x="70" y="275.7" font-size="11.5" fill="#59636e" text-anchor="end" font-weight="400">20,000</text>
+<line x1="80" y1="201.4" x2="710" y2="201.4" stroke="#e6e8eb" stroke-width="1"/>
+<text x="70" y="205.4" font-size="11.5" fill="#59636e" text-anchor="end" font-weight="400">40,000</text>
+<line x1="80" y1="131.1" x2="710" y2="131.1" stroke="#e6e8eb" stroke-width="1"/>
+<text x="70" y="135.1" font-size="11.5" fill="#59636e" text-anchor="end" font-weight="400">60,000</text>
+<text x="80" y="362" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">10</text>
+<text x="212.6" y="362" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">50</text>
+<text x="378.4" y="362" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">100</text>
+<text x="544.2" y="362" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">150</text>
+<text x="710" y="362" font-size="11.5" fill="#59636e" text-anchor="middle" font-weight="400">200</text>
+<text x="395" y="386" font-size="12" fill="#59636e" text-anchor="middle" font-weight="400">N (validators)</text>
+<path d="M80 341.5 L113.2 339.8 L146.3 337 L179.5 333.1 L212.6 328.1 L245.8 321.9 L278.9 314.6 L312.1 306.2 L345.3 296.6 L378.4 286 L411.6 274.2 L444.7 261.3 L477.9 247.3 L511.1 232.1 L544.2 215.8 L577.4 198.4 L610.5 179.9 L643.7 160.2 L676.8 139.4 L710 117.5" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M80 341.7 L113.2 341 L146.3 339.9 L179.5 338.5 L212.6 336.6 L245.8 334.2 L278.9 331.4 L312.1 328.2 L345.3 325 L378.4 321 L411.6 316.6 L444.7 314.4 L477.9 311.7 L511.1 306.4 L544.2 303.9 L577.4 301.3 L610.5 298 L643.7 295.2 L676.8 291.7 L710 288.7" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="722" y="121.5" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">PBFT</text>
+<text x="722" y="292.7" font-size="13" fill="#1f2328" text-anchor="start" font-weight="600">Committee</text>
+<line x1="378.4" y1="286" x2="378.4" y2="321" stroke="#59636e" stroke-width="1" stroke-dasharray="3 3"/>
+<circle cx="378.4" cy="286" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="378.4" cy="321" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="366.4" y="278" font-size="12.5" fill="#1f2328" text-anchor="end" font-weight="600">15,939</text>
+<text x="382.4" y="341" font-size="12.5" fill="#1f2328" text-anchor="start" font-weight="600">5,979  (−62% at N=100, k=61)</text>
+</svg>
