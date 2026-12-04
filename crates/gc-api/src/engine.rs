@@ -267,7 +267,11 @@ mod tests {
         assert!(v["real"]["days"].as_u64().unwrap() >= 180);
         assert_eq!(v["scenarios"].as_array().unwrap().len(), 4);
         let f = v["findings"].as_array().unwrap();
-        assert!(f.iter().any(|x| x["id"] == "D5" && x["status"] == "unvalidated"));
+        // the city's building loads stay unvalidated; the household loads are compared with measured homes
+        assert!(f.iter().any(|x| x["id"] == "D9" && x["status"] == "unvalidated"));
+        assert!(f.iter().any(|x| x["id"] == "D5" && x["status"] != "unvalidated"));
+        assert_eq!(v["loads"]["sim_shape"].as_array().unwrap().len(), 24);
+        assert!(v["loads"]["real_homes"].as_array().unwrap().len() >= 5);
     }
 
     #[test]

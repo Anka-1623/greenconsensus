@@ -10,8 +10,12 @@
 //! * PV: the daily yield and hourly shape of our "clear" scenario against PVGIS's clearest days; where each scenario's mean
 //!   yield falls in PVGIS's distribution of real days.
 //! * Temperature and wind: scenario means and ranges against the reanalysis; wind through the same turbine curve.
-//! * **Not validated: the building and household load profiles.** No open residential or Turkish load data was available to
-//!   this work; the load shapes remain model assumptions.
+//! * Household loads (since Dec 2026): the simulated homes' base + appliance load, heat pump and car charging against measured
+//!   data of six homes in Konstanz, Germany (Open Power System Data, household data, CC-BY 4.0; `data/household-load-summary.json`
+//!   written by `scripts/fetch_household_load.py`), same 12 Nov - 12 Dec window; and the size of the load against the Turkish
+//!   distribution of residential consumption (share of subscribers above the EPDK tariff limits). German homes are not Turkish
+//!   homes: the shape comparison is evidence, not a verdict on Turkish habits.
+//! * **Not validated: the city's building loads** (offices, mall, factories, apartment blocks). No open data was found.
 //!
 //! The scenarios are synthetic climates (a clear day, a cloudy day ...), not forecasts of a given date, so means and
 //! distributions are compared, not individual days.
@@ -20,6 +24,12 @@ use crate::weather::{pv_kw_per_kwp, turbine_kw, weather_at, TZ};
 use serde::{Deserialize, Serialize};
 
 const DATA: &str = include_str!("../../../data/pvgis-ankara-summary.json");
+const LOAD_DATA: &str = include_str!("../../../data/household-load-summary.json");
+
+/// Türkiye, residential subscribers above the annual limit of the subsidised tariff (EPDK, K13): 2026 limit 4 000 kWh,
+/// about 2.5 million of about 43 million; 2027 limit 3 000 kWh, 14.7 % of 44.2 million.
+pub const TR_OVER_4000_PCT: f64 = 2.5 / 43.0 * 100.0;
+pub const TR_OVER_3000_PCT: f64 = 14.7;
 
 #[derive(Deserialize)]
 struct RealDay {
@@ -42,6 +52,92 @@ struct Real {
     window: String,
     years: Vec<u32>,
     days: Vec<RealDay>,
+}
+
+#[derive(Deserialize)]
+struct RealHome {
+    id: String,
+    description: String,
+    years: Vec<u32>,
+    days: usize,
+    interpolated_share_pct: f64,
+    has_heat_pump: bool,
+    has_ev: bool,
+    consumption_kwh_day: f64,
+    heat_pump_kwh_day: f64,
+    ev_kwh_day: f64,
+    base_plus_appliances_kwh_day: f64,
+    profile_base_kw: Vec<f64>,
+}
+
+#[derive(Deserialize)]
+struct RealLoad {
+    source: String,
+    url: String,
+    retrieved: String,
+    place: String,
+    window: String,
+    buildings: Vec<RealHome>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LoadHome {
+    pub id: String,
+    pub description: String,
+    pub years: Vec<u32>,
+    pub days: usize,
+    pub interpolated_share_pct: f64,
+    pub total_kwh_day: f64,
+    /// Base + appliances: everything but the heat pump and the car.
+    pub base_kwh_day: f64,
+    pub heat_pump_kwh_day: f64,
+    pub ev_kwh_day: f64,
+    pub peak_hour: usize,
+}
+
+/// The simulated homes' loads against measured homes (OPSD, Konstanz) and against the Turkish consumption distribution.
+#[derive(Clone, Debug, Serialize)]
+pub struct LoadCompare {
+    pub source: String,
+    pub url: String,
+    pub retrieved: String,
+    pub place: String,
+    pub window: String,
+    pub real_homes: Vec<LoadHome>,
+    /// 24-hour shape of the base + appliance load by local clock hour; each home divided by its own daily mean (so 1 = an
+    /// average hour), then averaged over homes (and, for the simulation, over the four scenario days).
+    pub sim_shape: Vec<f64>,
+    pub real_shape: Vec<f64>,
+    pub corr: f64,
+    pub peak_hour_sim: usize,
+    pub peak_hour_real: usize,
+    /// Mean of the shape over 17:00-23:00 divided by its mean over 09:00-17:00.
+    pub evening_to_day_sim: f64,
+    pub evening_to_day_real: f64,
+    /// Share of the daily base + appliance energy used between 00:00 and 06:00.
+    pub night_share_sim_pct: f64,
+    pub night_share_real_pct: f64,
+    /// Base + appliances, kWh per home per day.
+    pub sim_base_mean: f64,
+    pub sim_base_min: f64,
+    pub sim_base_max: f64,
+    pub real_base_mean: f64,
+    pub real_base_min: f64,
+    pub real_base_max: f64,
+    /// Simulated homes whose base + appliance load, times 365, is above 3 000 / 4 000 kWh a year (a November day, so an
+    /// upper-side annualisation), next to the share of Turkish residential subscribers above those limits.
+    pub sim_over_3000_pct: f64,
+    pub sim_over_4000_pct: f64,
+    pub tr_over_3000_pct: f64,
+    pub tr_over_4000_pct: f64,
+    pub sim_hp_homes: usize,
+    pub sim_hp_kwh_day_cold: f64,
+    pub sim_hp_kwh_day_mean: f64,
+    pub real_hp_kwh_day: Vec<f64>,
+    pub sim_ev_homes: usize,
+    pub sim_ev_kwh_day: f64,
+    pub real_ev_kwh_day: f64,
+    pub sim_days: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -114,6 +210,7 @@ pub struct Validation {
     pub real: RealStats,
     pub scenarios: Vec<ScenarioRow>,
     pub clear_profile: ProfileCompare,
+    pub loads: LoadCompare,
     pub findings: Vec<Finding>,
     pub notes: Vec<&'static str>,
 }
@@ -198,6 +295,142 @@ fn sim_profile(sc: &crate::weather::Scenario, seed: u64) -> Vec<f64> {
     acc.iter().map(|x| x / cnt).collect()
 }
 
+struct SimDay {
+    prof: Vec<[f64; 24]>,
+    base: Vec<f64>,
+    hp: Vec<f64>,
+    ev: Vec<f64>,
+}
+
+/// One simulated day (00:00 to just before midnight, 5-minute steps): per home, the base + appliance energy by local hour and
+/// the day's base + appliance, heating and car-charging energy (kWh).
+fn sim_day(seed: u64, scenario: &str) -> SimDay {
+    let mut s = crate::sim::Sim::new(seed, 0.0);
+    let _ = s.set_scenario(scenario);
+    let n = s.homes.len();
+    let mut d = SimDay { prof: vec![[0.0; 24]; n], base: vec![0.0; n], hp: vec![0.0; n], ev: vec![0.0; n] };
+    let steps = 288;
+    for k in 0..steps {
+        // stop 30 s early so nothing rolls over to the next day
+        let dt = if k == steps - 1 { 270.0 } else { 300.0 };
+        s.advance(dt);
+        let hh = (k * 300 / 3600) % 24;
+        let e = dt / 3600.0;
+        for i in 0..n {
+            let st = &s.st[i];
+            let b = (st.base_kw + st.dev_kw) * e;
+            d.prof[i][hh] += b;
+            d.base[i] += b;
+            d.hp[i] += st.heat_kw * e;
+            d.ev[i] += st.ev_kw * e;
+        }
+    }
+    d
+}
+
+fn shape(p: &[f64]) -> Vec<f64> {
+    let m = mean(p);
+    p.iter().map(|x| if m > 0.0 { x / m } else { 0.0 }).collect()
+}
+
+fn evening_to_day(s: &[f64]) -> f64 {
+    mean(&s[17..23]) / mean(&s[9..17]).max(1e-9)
+}
+
+fn load_compare(seed: u64) -> LoadCompare {
+    let real: RealLoad = serde_json::from_str(LOAD_DATA).expect("data/household-load-summary.json is valid");
+    let homes = crate::spec::generate_homes(seed);
+    let ids: Vec<&'static str> = crate::weather::scenarios().iter().map(|s| s.id).collect();
+    let days: Vec<SimDay> = ids.iter().map(|id| sim_day(seed, id)).collect();
+    let n = homes.len();
+
+    // shape: per home and day, normalised, then averaged
+    let mut sim_shape = vec![0.0; 24];
+    let mut cnt = 0.0;
+    for d in &days {
+        for i in 0..n {
+            for (h, v) in shape(&d.prof[i]).iter().enumerate() {
+                sim_shape[h] += v;
+            }
+            cnt += 1.0;
+        }
+    }
+    sim_shape.iter_mut().for_each(|x| *x /= cnt);
+    let mut real_shape = vec![0.0; 24];
+    for b in &real.buildings {
+        for (h, v) in shape(&b.profile_base_kw).iter().enumerate() {
+            real_shape[h] += v / real.buildings.len() as f64;
+        }
+    }
+
+    // size: base + appliances per home, mean of the four scenario days
+    let base: Vec<f64> = (0..n).map(|i| mean(&days.iter().map(|d| d.base[i]).collect::<Vec<_>>())).collect();
+    let over = |lim: f64| base.iter().filter(|&&b| b * 365.0 > lim).count() as f64 / n as f64 * 100.0;
+    let real_base: Vec<f64> = real.buildings.iter().map(|b| b.base_plus_appliances_kwh_day).collect();
+
+    // heat pumps and cars
+    let hp_idx: Vec<usize> = (0..n).filter(|&i| homes[i].heating == crate::spec::Heating::HeatPump).collect();
+    let ev_idx: Vec<usize> = (0..n).filter(|&i| homes[i].ev.is_some()).collect();
+    let cold = ids.iter().position(|&id| id == "cold").unwrap_or(0);
+    let hp_mean_on = |d: &SimDay| mean(&hp_idx.iter().map(|&i| d.hp[i]).collect::<Vec<_>>());
+    let sim_hp_kwh_day_cold = hp_mean_on(&days[cold]);
+    let sim_hp_kwh_day_mean = mean(&days.iter().map(hp_mean_on).collect::<Vec<_>>());
+    let sim_ev_kwh_day = mean(&days.iter().map(|d| mean(&ev_idx.iter().map(|&i| d.ev[i]).collect::<Vec<_>>())).collect::<Vec<_>>());
+
+    let real_homes: Vec<LoadHome> = real
+        .buildings
+        .iter()
+        .map(|b| LoadHome {
+            id: b.id.clone(),
+            description: b.description.clone(),
+            years: b.years.clone(),
+            days: b.days,
+            interpolated_share_pct: b.interpolated_share_pct,
+            total_kwh_day: b.consumption_kwh_day,
+            base_kwh_day: b.base_plus_appliances_kwh_day,
+            heat_pump_kwh_day: b.heat_pump_kwh_day,
+            ev_kwh_day: b.ev_kwh_day,
+            peak_hour: argmax(&b.profile_base_kw),
+        })
+        .collect();
+    let night = |s: &[f64]| s[0..6].iter().sum::<f64>() / s.iter().sum::<f64>().max(1e-9) * 100.0;
+    LoadCompare {
+        source: real.source,
+        url: real.url,
+        retrieved: real.retrieved,
+        place: real.place,
+        window: real.window,
+        corr: corr(&sim_shape, &real_shape),
+        peak_hour_sim: argmax(&sim_shape),
+        peak_hour_real: argmax(&real_shape),
+        evening_to_day_sim: evening_to_day(&sim_shape),
+        evening_to_day_real: evening_to_day(&real_shape),
+        night_share_sim_pct: night(&sim_shape),
+        night_share_real_pct: night(&real_shape),
+        sim_base_mean: mean(&base),
+        sim_base_min: base.iter().cloned().fold(f64::MAX, f64::min),
+        sim_base_max: base.iter().cloned().fold(0.0, f64::max),
+        real_base_mean: mean(&real_base),
+        real_base_min: real_base.iter().cloned().fold(f64::MAX, f64::min),
+        real_base_max: real_base.iter().cloned().fold(0.0, f64::max),
+        sim_over_3000_pct: over(3000.0),
+        sim_over_4000_pct: over(4000.0),
+        tr_over_3000_pct: TR_OVER_3000_PCT,
+        tr_over_4000_pct: TR_OVER_4000_PCT,
+        sim_hp_homes: hp_idx.len(),
+        sim_hp_kwh_day_cold,
+        sim_hp_kwh_day_mean,
+        real_hp_kwh_day: real.buildings.iter().filter(|b| b.has_heat_pump).map(|b| b.heat_pump_kwh_day).collect(),
+        sim_ev_homes: ev_idx.len(),
+        sim_ev_kwh_day,
+        real_ev_kwh_day: mean(&real.buildings.iter().filter(|b| b.has_ev).map(|b| b.ev_kwh_day).collect::<Vec<_>>()),
+        sim_days: days.len(),
+        real_homes,
+        sim_shape,
+        real_shape,
+    }
+}
+
 pub fn validate(seed: u64) -> Validation {
     let real: Real = serde_json::from_str(DATA).expect("data/pvgis-ankara-summary.json is valid");
     let rs = real_stats(&real);
@@ -268,6 +501,7 @@ pub fn validate(seed: u64) -> Validation {
         real_w,
     };
 
+    let ld = load_compare(seed);
     let by = |id: &str| rows.iter().find(|r| r.id == id).unwrap().clone();
     let (c, cl, wy, cold) = (by("clear"), by("cloudy"), by("windy"), by("cold"));
     let d = |a: f64, b: f64| (a / b - 1.0) * 100.0;
@@ -336,8 +570,66 @@ pub fn validate(seed: u64) -> Validation {
         },
         Finding {
             id: "D5",
+            status: if ld.corr >= 0.9 && (ld.peak_hour_sim as i32 - ld.peak_hour_real as i32).abs() <= 1 {
+                "ok"
+            } else if ld.corr >= 0.6 {
+                "partial"
+            } else {
+                "fail"
+            },
+            text: format!(
+                "Ev yükü biçimi (taban + cihaz, ısıtma ve araç hariç): simülasyonun saatlik biçimi gerçek ölçümle (Konstanz, {} konut, Kasım-Aralık) korelasyon {:.2}. Simülasyon tepesi saat {}, gerçekte saat {}; akşamın (17-23) gündüze (09-17) oranı simülasyonda {:.2}, gerçekte {:.2}; gecenin (00-06) payı %{:.0} ↔ %{:.0}. {} Gerçek evler Alman haneleridir; Türk hanelerinin akşam alışkanlığı farklı olabilir, bu bir kanıttır, kesin hüküm değildir.",
+                ld.real_homes.len(), ld.corr, ld.peak_hour_sim, ld.peak_hour_real, ld.evening_to_day_sim, ld.evening_to_day_real,
+                ld.night_share_sim_pct, ld.night_share_real_pct,
+                if ld.evening_to_day_sim > 1.3 * ld.evening_to_day_real { "Simülasyon akşam tepesini gerçekteki ölçülmüş evlerden belirgin biçimde fazla vurgular; gündüz tüketimi az, akşam fazla kalır (paylaşım için güneş saatlerinde daha az yük)." } else { "Akşam/gündüz dengesi gerçeğe yakındır." }
+            ),
+        },
+        Finding {
+            id: "D6",
+            status: if ld.sim_base_mean >= ld.real_base_min && ld.sim_base_mean <= ld.real_base_max && ld.sim_over_4000_pct <= 3.0 * ld.tr_over_4000_pct {
+                "ok"
+            } else if ld.sim_base_mean >= ld.real_base_min && ld.sim_base_mean <= ld.real_base_max {
+                "partial"
+            } else {
+                "fail"
+            },
+            text: format!(
+                "Ev yükü büyüklüğü: simüle evlerin taban + cihaz tüketimi günde ortalama {:.1} kWh ({:.1}-{:.1}); ölçülen Alman konutlarında {:.1} ({:.1}-{:.1}). Bir Kasım gününü 365 ile çarpınca simüle evlerin %{:.0}'ı yılda 4 000 kWh'yi, %{:.0}'ı 3 000 kWh'yi aşar; Türkiye'de mesken abonelerinin yalnızca ≈%{:.0}'ı 4 000, %{:.1}'i 3 000 kWh'nin üstündedir (EPDK limitleri). {}",
+                ld.sim_base_mean, ld.sim_base_min, ld.sim_base_max, ld.real_base_mean, ld.real_base_min, ld.real_base_max,
+                ld.sim_over_4000_pct, ld.sim_over_3000_pct, ld.tr_over_4000_pct, ld.tr_over_3000_pct,
+                if ld.sim_over_4000_pct > 3.0 * ld.tr_over_4000_pct { "Simüle evler ortalama bir Türk hanesinden belirgin biçimde çok tüketir. Bunun bir kısmı tasarımdan gelir (müstakil, çatı GES'li evler; Kasım günü yıllık ortalamadan yüksektir; Türk hanelerinin çoğu doğalgazla ısınır), ama taban yük ölçülen Alman evlerinden de yüksektir. Paylaşım sonuçları (kendine yeterlilik, şebekeyle alışveriş) bu sapmaya duyarlıdır; etkinin yönü ayrıca ölçülmedi." } else { "Büyüklük Türkiye dağılımıyla uyumludur." }
+            ),
+        },
+        Finding {
+            id: "D7",
+            status: {
+                let (lo, hi) = (ld.real_hp_kwh_day.iter().cloned().fold(f64::MAX, f64::min), ld.real_hp_kwh_day.iter().cloned().fold(0.0, f64::max));
+                if ld.sim_hp_kwh_day_cold >= lo && ld.sim_hp_kwh_day_cold <= hi {
+                    "ok"
+                } else if ld.sim_hp_kwh_day_cold >= 0.5 * lo && ld.sim_hp_kwh_day_cold <= 1.5 * hi {
+                    "partial"
+                } else {
+                    "fail"
+                }
+            },
+            text: format!(
+                "Isı pompası: simülasyondaki {} ısı pompalı ev, sıcaklığı gerçek Kasım'a en yakın olan soğuk senaryoda günde ortalama {:.1} kWh, dört senaryonun ortalamasında {:.1} kWh elektrik çeker (ılık senaryolar ısıtmayı azaltır, bkz. D3); ölçülen iki Alman evinde {} kWh/gün. Konstanz'ın Kasım-Aralık sıcaklığı Ankara'ya yakındır, ama ev büyüklüğü ve yalıtım bilinmiyor. 20 evden çoğunun ısı pompalı olması da bir tasarım varsayımıdır.",
+                ld.sim_hp_homes, ld.sim_hp_kwh_day_cold, ld.sim_hp_kwh_day_mean,
+                ld.real_hp_kwh_day.iter().map(|x| format!("{:.1}", x)).collect::<Vec<_>>().join(" ve ")
+            ),
+        },
+        Finding {
+            id: "D8",
+            status: if ld.real_ev_kwh_day > 0.0 && ld.sim_ev_kwh_day >= 0.5 * ld.real_ev_kwh_day && ld.sim_ev_kwh_day <= 2.0 * ld.real_ev_kwh_day { "ok" } else { "partial" },
+            text: format!(
+                "Elektrikli araç: simülasyondaki {} araçlı ev evde günde ortalama {:.1} kWh şarj eder; ölçülen tek araçlı Alman evinde {:.1} kWh/gün. Gerçek tarafta tek bir ev olduğu için bu yalnızca bir büyüklük kontrolüdür.",
+                ld.sim_ev_homes, ld.sim_ev_kwh_day, ld.real_ev_kwh_day
+            ),
+        },
+        Finding {
+            id: "D9",
             status: "unvalidated",
-            text: "Yük: ev ve bina yük profilleri (konut akşam tepesi, ofis, AVM, fabrika vardiyaları) hâlâ model varsayımıdır. Açık veya Türkiye'ye ait konut/bina yük verisi bu çalışmada bulunamadı; doğrulama yapılmadı. İşletmeci verisi (ör. sayaç profilleri) gelirse aynı karşılaştırma yapılabilir.".to_string(),
+            text: "Şehir binalarının yükleri (apartman blokları, ofis, AVM, fabrika vardiyaları, cami, okul) hâlâ model varsayımıdır; açık veya Türkiye'ye ait bina yük verisi bulunamadı. İşletmeci verisi (sayaç profilleri) gelirse aynı karşılaştırma yapılabilir.".to_string(),
         },
     ];
     // keep ids stable even if a finding is dropped later
@@ -347,12 +639,14 @@ pub fn validate(seed: u64) -> Validation {
         real: rs,
         scenarios: rows,
         clear_profile: profile,
+        loads: ld,
         findings,
         notes: vec![
             "PVGIS saatleri UTC'dir (hh:10 damgası, saatlik ortalama); Türkiye UTC+3 olduğundan yerel saate çevrildi. Damganın saatin başını mı ortasını mı gösterdiği kesin değildir (≈ ±20 dk kayma); karşılaştırma saatlik çözünürlüktedir.",
             "Senaryolar sentetik iklimlerdir (açık gün, bulutlu gün ...), belirli bir tarihin tahmini değildir; ortalama ve dağılım karşılaştırılır, tek tek günler değil.",
             "Gerçek veri: 2015-2020, 12 Kasım - 12 Aralık, Ankara. Daha uzun/başka bir pencere farklı çıkabilir.",
             "Model parametreleri bu karşılaştırmaya göre ayarlanmadı (kalibrasyon yapılmadı); sapmalar olduğu gibi raporlanır.",
+            "Ev yükleri: gerçek taraf Open Power System Data'nın Konstanz'daki 6 konutudur (2015-2018, 12 Kasım - 12 Aralık); Türkiye için yalnız yıllık tüketim dağılımı (EPDK tarife limitlerini aşan abone payı) vardır, saatlik Türk hane profili bulunamadı.",
         ],
     }
 }
@@ -388,11 +682,30 @@ mod tests {
     fn the_known_gaps_are_reported_not_hidden() {
         let v = validate(7);
         let f = |id: &str| v.findings.iter().find(|f| f.id == id).unwrap();
-        assert_eq!(f("D5").status, "unvalidated", "load profiles are not validated");
+        assert_eq!(f("D9").status, "unvalidated", "city building loads are not validated");
+        assert_ne!(f("D5").status, "unvalidated", "household loads are compared with measured homes");
         // wind: the scenarios assume far more wind than the reanalysis shows (this is the finding, so a regression guard)
         let clear = v.scenarios.iter().find(|s| s.id == "clear").unwrap();
         assert!(clear.wind_cf > 10.0 * v.real.wind_cf_115, "scenario CF {} vs real {}", clear.wind_cf, v.real.wind_cf_115);
         assert_eq!(f("D4").status, "fail");
+    }
+
+    #[test]
+    fn the_household_load_comparison_is_complete_and_consistent() {
+        let v = validate(7);
+        let l = &v.loads;
+        assert!(l.real_homes.len() >= 5, "{}", l.real_homes.len());
+        assert!(l.real_homes.iter().all(|h| h.days >= 20 && h.base_kwh_day > 2.0 && h.base_kwh_day < 40.0));
+        assert_eq!(l.sim_shape.len(), 24);
+        assert_eq!(l.real_shape.len(), 24);
+        // shapes are normalised: an average hour is 1
+        assert!((l.sim_shape.iter().sum::<f64>() / 24.0 - 1.0).abs() < 1e-6);
+        assert!((l.real_shape.iter().sum::<f64>() / 24.0 - 1.0).abs() < 1e-6);
+        assert!(l.sim_base_min <= l.sim_base_mean && l.sim_base_mean <= l.sim_base_max);
+        assert!(l.sim_hp_homes > 0 && l.sim_ev_homes > 0 && l.real_hp_kwh_day.len() == 2);
+        assert!(l.sim_over_4000_pct <= l.sim_over_3000_pct);
+        // the residential evening peak the model assumes is in the evening
+        assert!((18..=21).contains(&l.peak_hour_sim), "{}", l.peak_hour_sim);
     }
 
     #[test]

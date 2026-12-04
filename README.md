@@ -9133,7 +9133,7 @@ Docker, deployment and settings: [docs/running.md](docs/running.md).
 | [**Consensus**](docs/consensus.md) | protocol, committee size, security analysis, fair baselines, scale, ledger |
 | [**Architecture**](docs/architecture.md) | code layout, data flow, API, sessions, WebAssembly, design decisions |
 | [**Running**](docs/running.md) | local setup, environment variables, deployment, tests, figures |
-| [**Limitations and sources**](docs/limitations.md) | what this does *not* show, CO₂ factors, references K1–K11 |
+| [**Limitations and sources**](docs/limitations.md) | what this does *not* show, CO₂ factors, references K1–K13 |
 | [**Fuji anchoring**](docs/fuji.md) | the testnet contract, wallets, security limits |
 
 ---
@@ -9142,7 +9142,7 @@ Docker, deployment and settings: [docs/running.md](docs/running.md).
 
 - Everything runs on **one machine**; validators are simulated in a single process and network delay is a model.
 - **Energy was not measured.** CPU time and message counts are what we have.
-- Compared with real data for Ankara, simulated **solar output matches well**, but the **wind scenarios are far too windy**, temperatures are 2–4 K too mild and household load profiles are unverified.
+- Compared with real data for Ankara, simulated **solar output matches well**, but the **wind scenarios are far too windy**, temperatures are 2–4 K too mild. Against six metered homes and the Turkish consumption distribution, the simulated **household load peaks too much in the evening and is too large**.
 - Energy-aware validator selection and blockchain microgrid markets **already exist in the literature**. We claim no novelty there.
 
 The full list is in [docs/limitations.md](docs/limitations.md).

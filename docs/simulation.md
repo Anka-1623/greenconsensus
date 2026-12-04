@@ -102,6 +102,12 @@ Not modelled: lane changes, overtaking, pedestrians, green waves. At most 46 car
 | PV across the climate | real November mean 3.03 kWh/kWp/day; the scenarios span a plausible part of the distribution | ⚠️ partial |
 | Temperature | real mean 4.4 °C; three scenarios are 2–4 K warmer, so heating load may be too low | ⚠️ partial |
 | Wind | real 10 m wind averages 1.6 m/s, giving a turbine capacity factor of 0.6%; the scenarios give 17% / 30% / 94% / 1% | ❌ does not match |
-| Household and building load | no suitable open data found | ❓ unverified |
+| Household load, daily shape (base + appliances) | correlation 0.51 with six metered homes; the model peaks at 19:00, the homes at 12:00; evening/daytime ratio 2.46 against 0.97 | ❌ does not match |
+| Household load, size | base + appliances 16.9 kWh/day against 13.6 (7.7–21.0) in the metered homes; annualised, 90% of the simulated homes exceed 4 000 kWh a year, against about 6% of Turkish households | ⚠️ partial |
+| Heat pump | 41.5 kWh/day in the cold scenario (25.7 over all four) against 25.0 and 10.0 in the two metered homes | ❌ too high |
+| Electric car charging | 12.3 kWh/day against 3.1 (one metered home) | ⚠️ partial |
+| Building loads (flats, offices, mall, factories) | no suitable open data found | ❓ unverified |
 
 Every number that depends on the wind turbines or heat pumps is affected. Retuning the scenarios would change the whole demo, so it has been left as an open decision.
+
+**Household loads.** The measured homes are Open Power System Data's *Household Data* (CoSSMic project, ISC Konstanz, CC-BY 4.0, K12): hourly meters of six homes in Konstanz, Germany, same window (12 Nov – 12 Dec, 2015–2018, 28–124 days per home). [`fetch_household_load.py`](../scripts/fetch_household_load.py) writes a small derived summary ([`data/household-load-summary.json`](../data/household-load-summary.json)). The meter layout was checked on the data: home 1 meters its PV and heat pump separately; homes 3, 4 and 6 self-consume their PV (consumption = import − export + PV). For the size of the load, the Turkish reference is the share of residential subscribers above EPDK's subsidised-tariff limits (4 000 kWh in 2026: about 6%; 3 000 kWh in 2027: 14.7%; K13). The simulation runs one day per scenario and sums each home's base + appliance, heating and car-charging load every five minutes. **The model was not tuned to this comparison either**; retuning the load profiles is the same kind of open decision as the wind.

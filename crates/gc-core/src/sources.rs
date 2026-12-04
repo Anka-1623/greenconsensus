@@ -125,6 +125,20 @@ pub const REFERENCES: &[Reference] = &[
         used: "Simüle PV üretimini, sıcaklığı ve rüzgârı gerçek veriyle karşılaştırmak (Doğrulama paneli, data/pvgis-ankara-summary.json): 1 kWp, 30° eğim, güney, %14 kayıp; 12 Kasım - 12 Aralık, 186 gün.",
         checked: "API yanıtı bu çalışmada alındı (2 Aralık 2026) ve türetilmiş özet olarak kaydedildi (scripts/fetch_pvgis.py); ham saatlik seri depoda yok. Veri lisansı ve atıf koşulları tam okunmadı.",
     },
+    Reference {
+        id: "K12",
+        cite: "Open Power System Data (2020). Data Package Household Data, version 2020-04-15. Primary data: CoSSMic project, ISC Konstanz. CC-BY 4.0.",
+        url: "https://data.open-power-system-data.org/household_data/2020-04-15/",
+        used: "Simüle ev yüklerini (taban + cihaz, ısı pompası, elektrikli araç şarjı) Konstanz'daki 6 konutun saatlik sayaç verisiyle karşılaştırmak (Doğrulama paneli, data/household-load-summary.json): 12 Kasım - 12 Aralık, 2015-2018.",
+        checked: "60 dakikalık CSV bu çalışmada indirildi (4 Aralık 2026) ve türetilmiş özet olarak kaydedildi (scripts/fetch_household_load.py); ham seri depoda yok. Sayaç düzeni veriden kontrol edildi: residential1'in GES'i ve ısı pompası ayrı sayaçta, residential3/4/6 GES'i öz tüketiyor. Lisans datapackage.json'dan okundu (CC-BY 4.0).",
+    },
+    Reference {
+        id: "K13",
+        cite: "EPDK, son kaynak tedarik tarifesi mesken tüketim limitleri: 2026 için 4 000 kWh (≈2,5 milyon / ≈43 milyon mesken abonesi etkilenir; CNBC-e, 31.10.2025) ve 2027 için 3 000 kWh (44,2 milyon mesken abonesinin %14,7'si; Daily Sabah, 30.10.2026).",
+        url: "https://www.dailysabah.com/business/economy/turkiye-lowers-electricity-subsidy-limit-affecting-65m-households",
+        used: "Simüle ev yüklerinin büyüklüğünü Türkiye'deki mesken tüketim dağılımıyla karşılaştırmak (limitleri aşan abone payı).",
+        checked: "İki haber sayfası okundu; rakamlar EPDK'ya atfediliyor, EPDK kurul kararının kendisi okunmadı. Ortalama hane tüketimi için resmî bir sayı bulunamadı.",
+    },
 ];
 
 pub fn reference(id: &str) -> Option<&'static Reference> {
@@ -250,10 +264,20 @@ fn validation_limit(s: &Sim) -> String {
     let (p, r) = (&v.clear_profile, &v.real);
     let wind = c.map(|c| format!("rüzgâr senaryoları ortalama {:.1} m/s varsayar (açık gün kapasite faktörü %{:.0}), gerçek ERA5 10 m rüzgârıyla aynı türbin eğrisinde %{:.1}: rüzgâr üretimi kat kat fazladır", c.wind_mean_ms, c.wind_cf * 100.0, r.wind_cf_115 * 100.0)).unwrap_or_default();
     let temp = c.map(|c| format!("açık/bulutlu senaryolar gerçek Kasım ortalamasından ({:.1} °C) {:.0} K kadar sıcaktır", r.t_mean_c, c.t_mean_c - r.t_mean_c)).unwrap_or_default();
+    let l = &v.loads;
     format!(
-        "Gerçek veriyle doğrulama (PVGIS, Ankara, 12 Kasım - 12 Aralık 2015-2020; Doğrulama paneli): PV iyi uyuyor (açık gün verimi gerçekteki en açık günlere göre {:+.0}%, saatlik profil korelasyonu {:.3}); {temp}; {wind}. Ev ve bina yük profilleri doğrulanmadı (veri bulunamadı). Model bu karşılaştırmaya göre ayarlanmadı.",
+        "Gerçek veriyle doğrulama (PVGIS, Ankara, 12 Kasım - 12 Aralık 2015-2020; Doğrulama paneli): PV iyi uyuyor (açık gün verimi gerçekteki en açık günlere göre {:+.0}%, saatlik profil korelasyonu {:.3}); {temp}; {wind}. Ev yükleri ölçülmüş 6 Alman konutuyla (OPSD) ve Türkiye tüketim dağılımıyla karşılaştırıldı: simülasyon akşam tepesini fazla vurgular (biçim korelasyonu {:.2}, tepe saati {} ↔ {}), taban + cihaz yükü yüksektir (günde {:.1} ↔ {:.1} kWh; yıllığa çevrilince simüle evlerin %{:.0}'ı 4 000 kWh'yi aşar, Türkiye'de ≈%{:.0}), ısı pompası soğuk senaryoda {:.1} kWh/gün (ölçülen {}). Şehir binalarının yükleri doğrulanmadı. Model bu karşılaştırmalara göre ayarlanmadı.",
         (p.yield_sim / p.yield_real - 1.0) * 100.0,
-        p.corr
+        p.corr,
+        l.corr,
+        l.peak_hour_sim,
+        l.peak_hour_real,
+        l.sim_base_mean,
+        l.real_base_mean,
+        l.sim_over_4000_pct,
+        l.tr_over_4000_pct,
+        l.sim_hp_kwh_day_cold,
+        l.real_hp_kwh_day.iter().map(|x| format!("{:.0}", x)).collect::<Vec<_>>().join(" ve ")
     )
 }
 
@@ -270,7 +294,7 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L8", "hesaplandı", &[], security_limit(s)),
         item("L9", "ölçüldü", &["K5"], "Referans, mesajı n² ile büyüyen klasik PBFT referansıdır; bu referansa karşı herhangi bir küçük komite kazanır. Modern doğrusal BFT protokolleri (HotStuff gibi) oyları lider üzerinden topladığı için blok başına çok daha az mesaj gönderir; GreenConsensus mesaj avantajı bu referansta yoktur (Vaat V8). CPU karşılaştırması imza şemasına bağlıdır: Ed25519 imzaları toplanamadığından doğrusal protokol de q imza doğrular; toplu imza (BLS) için yalnızca bir model (varsayım) var, pairing maliyeti ölçülmedi. GreenConsensus CPU azalması, sertifikanın komite dışındaki düğümlerce doğrulanması dahil edildiğinde daha küçüktür."),
         item("L10", "hesaplandı", &["K1", "K2"], "Enerji paylaşımının faydası paylaşımsız bir karşı-senaryoyla ölçülür (Enerji paylaşımı ekranı, aynı gün iki kez simüle edilir): paylaşım şebekeyle alışverişi ve zirve çekişi azaltır, kendine yeterliliği artırır, ama üretim ve yük aynı kaldığından enerji tasarrufu getirmez ve hat kayıplarını artırır. Bu yüzden önlenen CO₂ yalnızca ithal edilmeyen kWh sayıldığında görünür; net (ithalat − ihracat, bataryada kalan düzeltilmiş) kazanç kayıplardan ibarettir ve sıfıra yakındır. Parasal fayda hesaplanmadı (tarife yok)."),
-        item("L11", "hesaplandı", &["K11"], validation_limit(s)),
+        item("L11", "hesaplandı", &["K11", "K12", "K13"], validation_limit(s)),
         item("L12", "model", &[], "Konsensüsün kendi enerjisi, bu ölçekte yönettiği enerjiye göre ihmal edilebilir: demo boyutunda (100 doğrulayıcı, 15 dk blok) aktif CPU enerjisi günde bir Wh'in çok altındadır, yönetilen enerjinin milyonda biri mertebesindedir ve cihazların boşta çekişi bunun çok üstündedir (Ölçek analizi, Konsensüs ekranı; güç değeri varsayımdır, RAPL yok). Komitenin tasarrufu ancak çok büyük havuz ve yüksek blok hızında görünür olur. Bu yüzden konsensüs tasarrufu bu ürünün değer önerisi değildir; araştırma bileşenidir."),
     ]
 }

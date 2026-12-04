@@ -663,7 +663,7 @@ fn summary(s: &Sim, stamp: &str, exp: Option<&ExperimentResult>) -> Result<Vec<u
     p.emission_table(&pr);
     // simulated weather and generation against real data (PVGIS)
     let val = gc_core::validation::validate(s.seed);
-    p.h2("Gerçek veriyle doğrulama (PVGIS, Ankara)");
+    p.h2("Gerçek veriyle doğrulama (PVGIS, Ankara; ölçülmüş evler, Konstanz)");
     p.para(&format!(
         "Simüle hava ve üretim, PVGIS'in {} yıllarına ait {} günlük gerçek verisiyle ({}) karşılaştırıldı. Model bu karşılaştırmaya göre ayarlanmadı; sapmalar olduğu gibi yazılır.",
         val.real.years.iter().map(|y| y.to_string()).collect::<Vec<_>>().join("–"),

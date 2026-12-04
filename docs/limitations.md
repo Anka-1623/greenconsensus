@@ -18,7 +18,7 @@ The numbering matches the limit list in the app (written in Turkish in [`sources
 | L8 | Security sweep: unequal stake and spoofed energy claims make things worse; adaptive attackers and partitions are not modelled. |
 | L9 | The reference is classic n² PBFT. Linear BFT sends far fewer messages; CPU comparison depends on the signature scheme. |
 | L10 | Sharing changes grid flows and peaks; it does not save energy. "Avoided CO₂" appears only when imports alone are counted. |
-| L11 | Checked against PVGIS: PV matches, wind scenarios do not, temperatures are mild, load profiles are unverified. |
+| L11 | Checked against PVGIS: PV matches, wind scenarios do not, temperatures are mild. Household loads checked against six metered homes and the Turkish consumption distribution: the evening peak is too strong, the load and the heat pumps too large. Building loads are unverified. |
 | L12 | At this scale consensus energy is negligible next to the energy it manages. |
 
 Also: some references were not read in full (see below), and **energy itself has not been measured**, so the research question is only partly answered.
@@ -64,6 +64,8 @@ Full entries, with what was taken from each and how it was checked, are in [`sou
 | K9 | Mengelkamp et al. (2018), *Brooklyn Microgrid* | blockchain microgrid market | full text not read |
 | K10 | Saleh & Cevik (2025), *Sensors* 25(21) 6622 | energy-aware validator selection | search summary only |
 | K11 | PVGIS, EU Joint Research Centre | weather and PV comparison | data fetched with [`fetch_pvgis.py`](../scripts/fetch_pvgis.py) |
+| K12 | Open Power System Data (2020), *Household Data* 2020-04-15 (CoSSMic, ISC Konstanz), CC-BY 4.0 | household load comparison (six metered homes) | CSV downloaded with [`fetch_household_load.py`](../scripts/fetch_household_load.py); meter layout checked on the data |
+| K13 | EPDK residential consumption limits: 4 000 kWh for 2026 (CNBC-e, 31 Oct 2025), 3 000 kWh for 2027 (Daily Sabah, 30 Oct 2026) | size of the household load against Türkiye | two news pages read; the EPDK board decision itself was not read |
 
 ## Open work
 
