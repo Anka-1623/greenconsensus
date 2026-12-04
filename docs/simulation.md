@@ -79,7 +79,7 @@ flowchart TD
 
 ### CO₂
 
-Energy from the gas plant and the grid counts as *emitted*; local renewable generation counts as *avoided*, given as a **range** between replacing the EU grid average and replacing marginal gas. The factors are listed in [limitations and sources](limitations.md#co₂-factors).
+Energy from the gas plant and the grid counts as *emitted*; local renewable generation counts as *avoided*, given as a **range** between replacing the EU grid average and replacing marginal gas. The factors are listed in [limitations and sources](limitations.md#co-factors).
 
 ## Traffic
 

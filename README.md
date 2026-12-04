@@ -9133,7 +9133,7 @@ Docker, deployment and settings: [docs/running.md](docs/running.md).
 | [**Consensus**](docs/consensus.md) | protocol, committee size, security analysis, fair baselines, scale, ledger |
 | [**Architecture**](docs/architecture.md) | code layout, data flow, API, sessions, WebAssembly, design decisions |
 | [**Running**](docs/running.md) | local setup, environment variables, deployment, tests, figures |
-| [**Limitations and sources**](docs/limitations.md) | what this does *not* show, CO₂ factors, references K1–K10 |
+| [**Limitations and sources**](docs/limitations.md) | what this does *not* show, CO₂ factors, references K1–K11 |
 | [**Fuji anchoring**](docs/fuji.md) | the testnet contract, wallets, security limits |
 
 ---
