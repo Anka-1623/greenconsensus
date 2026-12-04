@@ -7,7 +7,11 @@ import { apartment, factory, lifeguard, lounger, mall, markM, mosque, NIGHT, par
 import { container, disposeTree, glow, lamp, makeHouse, mesh, pylon, rbox, solarFarm, transformer, tree, turbine, V } from './models'
 import { ROADS } from './cityRoads'
 import { applySun, fmt, frameHeight, ortho, rig, type Rig } from './scenes'
-import { bake, buildCityBlocks, buildCountryside, CITY, COAST, coastZ, gardens, paintHouses } from './surroundings'
+import { CITY, COAST, coastZ } from './countryMap'
+import { bake, buildCityBlocks, buildCountryside, gardens, paintHouses } from './surroundings'
+import { Farm } from './farm'
+import { Harbor } from './harbor'
+import { HARBOR } from './harborSim'
 import { Traffic } from './traffic'
 import { signalMode } from './trafficMode'
 import type { StepOptions } from './trafficSim'
@@ -42,7 +46,7 @@ const CAM_DIR = V(30, 58, 66).normalize().multiplyScalar(360)
 /** The point on the ground under the opening view (same picture as looking at LOOK): the camera turns about it. */
 const HOME = LOOK.clone().addScaledVector(CAM_DIR, -LOOK.y / CAM_DIR.y)
 /** How far the view can be moved, so it never leaves the modelled land. */
-const BOUNDS = { x0: -150, x1: 115, z0: -55, z1: 105 }
+const BOUNDS = { x0: -185, x1: 115, z0: -66, z1: 105 }
 const WHEEL_SPEED = 2.2
 const HAZE_DAY = new THREE.Color(0x4a6072)
 const HAZE_NIGHT = new THREE.Color(0x0b1117)
@@ -80,6 +84,8 @@ export class CityScene {
   private slow = 0
   private frames = 0
   private traffic: Traffic
+  private farm: Farm
+  private harbor: Harbor
   private fly: { from: THREE.Vector3; to: THREE.Vector3; z0: number; z1: number; t: number } | null = null
   private tOpt: StepOptions = { density: 0.5, flash: false, dark: false, speed: 1 }
 
@@ -103,13 +109,15 @@ export class CityScene {
     // distant land and sea fade out instead of ending
     s.fog = new THREE.Fog(HAZE_DAY.clone(), CAM_DIR.length() + 55, CAM_DIR.length() + 330)
 
-    buildCountryside(s)
+    const farmPlan = buildCountryside(s)
     buildCityBlocks(s)
     this.buildGround(s)
     this.buildRoads(s)
     this.traffic = new Traffic(s)
+    this.farm = new Farm(s, farmPlan)
+    this.harbor = new Harbor(s)
     // `?debug` exposes the traffic's counters (used by the browser tests; harmless otherwise)
-    if (new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __gc?: unknown }).__gc = { focus: (x: number, z: number, zoom: number) => { this.controls.target.set(x, 0, z); this.cam.position.set(x, 0, z).add(CAM_DIR); this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); this.controls.update() }, opts: () => this.tOpt, traffic: () => this.traffic.sim.stats(), cars: () => this.traffic.sim.cars.filter((c) => c.active).map((c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.v.toFixed(2)]), lights: () => this.traffic.signalNodes().map((n) => [n.x, n.z, this.traffic.sim.light(n, 0), this.traffic.sim.light(n, 1)]) }
+    if (new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __gc?: unknown }).__gc = { focus: (x: number, z: number, zoom: number) => { this.controls.target.set(x, 0, z); this.cam.position.set(x, 0, z).add(CAM_DIR); this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); this.controls.update() }, opts: () => this.tOpt, traffic: () => this.traffic.sim.stats(), cars: () => this.traffic.sim.cars.filter((c) => c.active).map((c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.v.toFixed(2)]), lights: () => this.traffic.signalNodes().map((n) => [n.x, n.z, this.traffic.sim.light(n, 0), this.traffic.sim.light(n, 1)]), harbor: () => this.harbor.sim.stats(), farm: () => this.farm.stats() }
 
     // buildings from the engine layout
     for (const b of buildings) {
@@ -404,13 +412,13 @@ export class CityScene {
   private buildLife(s: THREE.Scene) {
     // beach: loungers and umbrellas instead of trees
     const umb = [0xc4523a, 0xf3e2a0, 0x2f7fd8, 0xf6f6f4, 0x1f9d61]
-    for (let x = -100; x < 8; x += 3.6) {
+    for (let x = -100; x < HARBOR.x0 - 2; x += 3.6) {
       const z = coastZ(x) + 1.3
       lounger(s, x, z, Math.PI, pick([0xf6f6f4, 0x2f7fd8]))
       lounger(s, x + 0.7, z, Math.PI, pick([0xf6f6f4, 0x2f7fd8]))
       umbrella(s, x + 0.35, z + 0.15, pick(umb))
     }
-    for (const x of [-88, -58, -30, -2]) lifeguard(s, x + 1.8, coastZ(x) + 1.2)
+    for (const x of [-88, -58]) lifeguard(s, x + 1.8, coastZ(x) + 1.2)
     // street lamps along the boulevard and the coastal road
     for (let x = -96; x < 50; x += 7) {
       lamp(s, x, 6.2)
@@ -514,6 +522,8 @@ export class CityScene {
     this.controls.update()
     this.steer(dt)
     this.traffic.update(dt, this.tOpt)
+    this.harbor.update(dt, this.tOpt.speed)
+    this.farm.update(dt)
     for (const r of this.rotors) r.r.rotation.z -= dt * this.rot[r.k]
     for (const m of [...Object.values(this.movers), ...this.drops.values()]) {
       if (!m.speed || !m.dots.length) continue
@@ -558,6 +568,8 @@ export class CityScene {
       dark: mode === 'blackout',
       speed: snap.time.paused ? 0 : snap.time.speed >= 600 ? 1.8 : snap.time.speed >= 60 ? 1 : 0.6,
     }
+    // tractors keep to the simulated clock
+    this.farm.sync(snap.time.day, snap.time.h, snap.time.speed, snap.time.paused)
     const sk = `${Math.round(snap.weather.sun_az / 2)}|${Math.round(snap.weather.sun_elev)}`
     if (sk !== this.sunKey) {
       this.sunKey = sk
@@ -708,6 +720,7 @@ export class CityScene {
     this.controls.dispose()
     this.labels.forEach((l) => l.el.remove())
     this.traffic.dispose()
+    this.harbor.dispose()
     NIGHT.length = 0
     this.R.r.dispose()
   }

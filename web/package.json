@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:traffic": "rolldown tests/traffic.test.mts --file .test-build/traffic.test.mjs --format esm --platform node && node .test-build/traffic.test.mjs"
+    "test:traffic": "rolldown tests/traffic.test.mts --file .test-build/traffic.test.mjs --format esm --platform node && node .test-build/traffic.test.mjs",
+    "test:life": "rolldown tests/life.test.mts --file .test-build/life.test.mjs --format esm --platform node && node .test-build/life.test.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

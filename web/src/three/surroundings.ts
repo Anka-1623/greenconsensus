@@ -6,6 +6,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { LOW_POWER } from '../mobile'
 import { car, markM, NIGHT } from './cityModels'
+import { CD, CITY, COAST, coastZ, CW, farmCells, GREENHOUSES, hit, HILLS, POND, ROAD_KEEP, SPECIAL, VILLAGES } from './countryMap'
+import { along, planFarm } from './farmSim'
 import { beam, blob, canvasTex, cyl, glow, lamp, M, mesh, rbox, V } from './models'
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o)
@@ -14,19 +16,6 @@ const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardM
 let seed = 4021
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)]
-
-/** Shore line, east to west. The part between x = 72 and x = -104 is the city's sea front. */
-export const COAST: [number, number][] = [[700, -62], [320, -48], [200, -40], [140, -34], [100, -30], [72, -33], [52, -35], [34, -34], [16, -37], [-4, -35], [-24, -38], [-46, -35], [-72, -37], [-90, -35], [-104, -36], [-140, -40], [-200, -37], [-300, -48], [-700, -62]]
-export const coastZ = (x: number) => {
-  for (let i = 0; i < COAST.length - 1; i++) {
-    const [x1, z1] = COAST[i]
-    const [x2, z2] = COAST[i + 1]
-    if (x <= x1 && x >= x2) return z1 + ((x - x1) / (x2 - x1)) * (z2 - z1)
-  }
-  return -36
-}
-/** The paved city plate. */
-export const CITY = { x0: -104, x1: 72, z1: 52 }
 
 /** A horizontal quad with texture coordinates in world units, so stripes and paving keep one scale. */
 function flat(w: number, d: number, x: number, z: number, y: number, m: THREE.Material, parent: THREE.Object3D, tile = 4) {
@@ -155,47 +144,6 @@ export function forest(parent: THREE.Object3D, spots: Spot[], shadows = false, d
 }
 
 /* ---------------- countryside ---------------- */
-interface Box {
-  x0: number
-  x1: number
-  z0: number
-  z1: number
-}
-const hit = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0
-
-/** Corridors that the roads leaving the city need. */
-const ROAD_KEEP: Box[] = [
-  { x0: -193, x1: -100, z0: 4, z1: 12 }, // boulevard, west
-  { x0: -183, x1: -100, z0: -34, z1: -27 }, // coast road, west
-  { x0: 56, x1: 173, z0: 25, z1: 32 }, // south avenue, east
-  { x0: 18, x1: 26, z0: 40, z1: 153 }, // road to the south
-]
-const VILLAGES = [
-  { x: -96, z: 70, n: 20, mosque: true },
-  { x: -142, z: -13, n: 14, mosque: false },
-  { x: 48, z: 76, n: 18, mosque: false },
-  { x: 114, z: 44, n: 16, mosque: true },
-]
-const POND = { x: -4, z: 86, rx: 15, rz: 9 }
-const GREENHOUSES = { x: -40, z: 66 }
-const SPECIAL: Box[] = [
-  ...VILLAGES.map((v) => ({ x0: v.x - 17, x1: v.x + 17, z0: v.z - 12, z1: v.z + 12 })),
-  { x0: POND.x - POND.rx - 3, x1: POND.x + POND.rx + 3, z0: POND.z - POND.rz - 3, z1: POND.z + POND.rz + 3 },
-  { x0: GREENHOUSES.x - 14, x1: GREENHOUSES.x + 14, z0: GREENHOUSES.z - 10, z1: GREENHOUSES.z + 10 },
-]
-/** Where the eastern hills stand: they are forest, not farmland. */
-const EAST_HILLS: Box = { x0: 74, x1: 190, z0: -30, z1: 20 }
-const HILLS: [number, number, number, number, number][] = [
-  // x, z, radius x, radius z, height
-  [96, -12, 22, 15, 9], [130, 2, 30, 20, 13], [172, -16, 36, 22, 18], [218, 8, 44, 30, 20],
-  [150, 78, 34, 28, 11], [205, 118, 52, 40, 19], [118, 142, 40, 30, 10],
-  [-196, 44, 34, 40, 12], [-238, -4, 46, 30, 17], [-214, 112, 52, 44, 19], [-286, 60, 60, 52, 27],
-  [-120, 176, 56, 36, 15], [-40, 206, 70, 40, 18], [64, 196, 56, 36, 14], [170, 205, 70, 46, 24],
-  [268, 64, 66, 56, 30], [300, -20, 60, 30, 26], [-320, -18, 62, 30, 24], [-280, 170, 80, 60, 30],
-  // where the roads out of town end
-  [-201, 8, 16, 14, 8], [-191, -30.5, 15, 8, 6], [181, 28.5, 16, 15, 8], [22, 160, 17, 15, 8],
-]
-
 function village(parent: THREE.Object3D, v: (typeof VILLAGES)[number], mats: { walls: THREE.Material[]; roofs: THREE.Material[]; win: THREE.Material; dirt: THREE.Material }, trees: Spot[]) {
   flat(30, 1.6, v.x, v.z, -0.025, mats.dirt, parent)
   flat(1.6, 20, v.x + 3, v.z, -0.02, mats.dirt, parent)
@@ -264,27 +212,22 @@ export function buildCountryside(scene: THREE.Object3D) {
     std({ map: furrows('#7d8446', '#68703a'), roughness: 1 }), // young crop
     std({ map: furrows('#9a7f58', '#8a7050'), roughness: 1 }), // stubble
   ]
-  const CW = 19
-  const CD = 14
-  for (let x = -250; x < 240; x += CW)
-    for (let z = -28; z < 214; z += CD) {
-      const cell = { x0: x, x1: x + CW - 1.4, z0: z, z1: z + CD - 1.4 }
-      const city = { x0: CITY.x0 - 3, x1: CITY.x1 + 3, z0: -60, z1: CITY.z1 + 2 }
-      if (hit(cell, city) || [...ROAD_KEEP, ...SPECIAL, EAST_HILLS].some((k) => hit(cell, k))) continue
-      if (cell.z0 < Math.max(coastZ(cell.x0), coastZ(cell.x1)) + 5) continue
-      if (HILLS.some(([hx, hz, rx, rz]) => ((x + CW / 2 - hx) / (rx * 0.8)) ** 2 + ((z + CD / 2 - hz) / (rz * 0.8)) ** 2 < 1)) continue
-      const roll = rnd()
-      if (roll < 0.64) {
-        const f = flat(cell.x1 - cell.x0, cell.z1 - cell.z0, (cell.x0 + cell.x1) / 2, (cell.z0 + cell.z1) / 2, -0.035, pick(crops), parent, 3.2)
-        if (rnd() < 0.5) f.geometry.attributes.uv.array.reverse() // turns the furrows the other way
-        if (rnd() < 0.18) for (let tx = cell.x0; tx < cell.x1; tx += 2.1) trees.push({ x: tx, z: cell.z1 + 0.7, s: 0.5 + rnd() * 0.2, pine: rnd() < 0.7 })
-      } else if (roll < 0.83) {
-        const pine = rnd() < 0.5
-        for (let i = 0; i < 22; i++) trees.push({ x: cell.x0 + rnd() * (CW - 2), z: cell.z0 + rnd() * (CD - 2), s: 0.6 + rnd() * 0.5, pine })
-      } else if (roll < 0.93) {
-        for (let ox = cell.x0 + 1.5; ox < cell.x1; ox += 3) for (let oz = cell.z0 + 1.5; oz < cell.z1; oz += 3) trees.push({ x: ox, z: oz, s: 0.5 }) // orchard
-      }
+  const cells = farmCells()
+  const fieldCells = new Set<(typeof cells)[number]>()
+  for (const cell of cells) {
+    const roll = rnd()
+    if (roll < 0.64) {
+      fieldCells.add(cell)
+      const f = flat(cell.x1 - cell.x0, cell.z1 - cell.z0, (cell.x0 + cell.x1) / 2, (cell.z0 + cell.z1) / 2, -0.035, pick(crops), parent, 3.2)
+      if (rnd() < 0.5) f.geometry.attributes.uv.array.reverse() // turns the furrows the other way
+      if (rnd() < 0.18) for (let tx = cell.x0; tx < cell.x1; tx += 2.1) trees.push({ x: tx, z: cell.z1 + 0.7, s: 0.5 + rnd() * 0.2, pine: rnd() < 0.7 })
+    } else if (roll < 0.83) {
+      const pine = rnd() < 0.5
+      for (let i = 0; i < 22; i++) trees.push({ x: cell.x0 + rnd() * (CW - 2), z: cell.z0 + rnd() * (CD - 2), s: 0.6 + rnd() * 0.5, pine })
+    } else if (roll < 0.93) {
+      for (let ox = cell.x0 + 1.5; ox < cell.x1; ox += 3) for (let oz = cell.z0 + 1.5; oz < cell.z1; oz += 3) trees.push({ x: ox, z: oz, s: 0.5 }) // orchard
     }
+  }
 
   // villages
   const vm = {
@@ -366,9 +309,8 @@ export function buildCountryside(scene: THREE.Object3D) {
   // trees right up to the city's edges
   for (let x = CITY.x0; x < CITY.x1; x += 2.6) if (Math.abs(x - 22) > 4) trees.push({ x: x + rnd(), z: CITY.z1 + 1.4 + rnd() * 2.5, s: 0.6 + rnd() * 0.4, pine: rnd() < 0.5 })
   for (let z = 33; z < CITY.z1 + 2; z += 2.4) for (const x of [CITY.x1 + 1.5, CITY.x1 + 4.5]) trees.push({ x: x + rnd(), z: z + rnd(), s: 0.6 + rnd() * 0.4, pine: true })
-  forest(parent, LOW_POWER ? trees.filter((_, i) => i % 2 === 0) : trees, false, 0)
 
-  // sea front: breakwater with a lighthouse, a wooden pier, a few boats
+  // sea front: breakwater with a lighthouse and a wooden pier
   const rock = std({ color: 0x77777a, roughness: 1, flatShading: true })
   for (let i = 0; i < 22; i++) blob(1.1 + rnd() * 0.5, rock, 74 + i * 0.75, -0.45, coastZ(74) - i * 1.05, parent, 0.35)
   const tip = V(90, 0, coastZ(74) - 23)
@@ -379,35 +321,18 @@ export function buildCountryside(scene: THREE.Object3D) {
   cyl(0.55, 0.55, 0.9, beacon, tip.x, 6.65, tip.z, parent, 12)
   mesh(new THREE.ConeGeometry(0.75, 0.7, 12), M.darkMetal, tip.x, 7.45, tip.z, parent)
   const plank = std({ color: 0x8a6a45, roughness: 0.9 })
-  for (const px of [-20, -66]) {
+  for (const px of [-66]) {
     rbox(2.2, 0.18, 12, plank, px, -0.05, coastZ(px) - 5.4, parent, 0.02)
     for (let i = 0; i < 5; i++) for (const s of [-0.9, 0.9]) cyl(0.12, 0.12, 0.9, plank, px + s, -0.35, coastZ(px) - 1 - i * 2.5, parent, 6)
   }
-  const hull = new THREE.Shape()
-  hull.moveTo(-2.2, -0.7)
-  hull.lineTo(1.2, -0.7)
-  hull.quadraticCurveTo(2.4, -0.35, 2.8, 0)
-  hull.quadraticCurveTo(2.4, 0.35, 1.2, 0.7)
-  hull.lineTo(-2.2, 0.7)
-  hull.closePath()
-  const hullGeo = new THREE.ExtrudeGeometry(hull, { depth: 0.6, bevelEnabled: false })
-  hullGeo.rotateX(-Math.PI / 2)
-  const wake = std({ color: 0x8fb6c8, roughness: 0.6, transparent: true, opacity: 0.4 })
-  const paints = [0xf4f2ee, 0xc4523a, 0x2f6fb0, 0xe2a23a].map((c) => std({ color: c, roughness: 0.5 }))
-  const boats: [number, number, number, number][] = [[-14, -52, 0.2, 1], [-27, -46, 3.3, 0.8], [30, -58, 2.9, 1.2], [-74, -55, 0.1, 1.1], [-130, -66, 3.0, 1.5], [128, -56, 0.4, 1.3]]
-  boats.forEach(([x, z, ry, s], i) => {
-    const g = new THREE.Group()
-    g.position.set(x, -0.55, z)
-    g.rotation.y = ry
-    g.scale.setScalar(s)
-    parent.add(g)
-    mesh(hullGeo.clone(), paints[i % paints.length], 0, 0, 0, g)
-    rbox(1.3, 0.6, 0.9, M.white, -0.9, 0.9, 0, g, 0.06)
-    cyl(0.04, 0.04, 1.6, M.metal, 0.2, 1.4, 0, g, 6)
-    if (i % 2 === 0) flat(5, 0.7, -4.6, 0, 0.03, wake, g).receiveShadow = false
-  })
+  const farm = planFarm(cells, (c) => fieldCells.has(c))
+  const lanes = farm.flatMap((t) => t.fields.flatMap((f) => [f.out, f.back].flatMap((p) => Array.from({ length: Math.ceil(p.len) + 1 }, (_, s) => along(p, s)))))
+  const rects = farm.flatMap((t) => t.fields.map((f) => f.rect))
+  const open = trees.filter((t) => t.y !== undefined || (!rects.some((r) => t.x > r.x0 - 0.9 && t.x < r.x1 + 0.9 && t.z > r.z0 - 0.9 && t.z < r.z1 + 0.9) && !lanes.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 1.4)))
+  forest(parent, LOW_POWER ? open.filter((_, i) => i % 2 === 0) : open, false, 0)
   parent.traverse((o) => (o.castShadow = false))
   bake(parent)
+  return farm
 }
 
 /* ---------------- Çamlık ---------------- */
