@@ -4,7 +4,7 @@
 // Coordinates are the scene's: x to the right, z toward the viewer. Right-hand traffic: the right-hand side of heading
 // (dx, dz) is (-dz, dx).
 //
-// This is a visual model. It never feeds the energy balance (see the traffic note in the README).
+// This is a visual model. It never feeds the energy balance (see the traffic section in docs/simulation.md).
 
 export interface Road {
   x1: number

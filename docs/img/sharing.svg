@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" width="860" height="360" role="img" aria-labelledby="t d" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">Self-sufficiency with and without energy sharing</title><desc id="d">Clear day: 23% without sharing, 67% with sharing; Partly cloudy: 22% without sharing, 75% with sharing; Overcast, windy: 17% without sharing, 92% with sharing; Cold, clear: 20% without sharing, 47% with sharing.</desc>
+<rect x="0.5" y="0.5" width="859" height="359" rx="12" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="28" y="34" font-size="17" fill="#1f2328" text-anchor="start" font-weight="600">Self-sufficiency of the 20-home neighbourhood</text>
+<text x="28" y="55" font-size="12.5" fill="#59636e" text-anchor="start" font-weight="400">Same day simulated twice: same weather, homes and appliances; only community sharing differs.</text>
+<rect x="28" y="72" width="11" height="11" rx="3" fill="#a8b1bb"/>
+<text x="45" y="82" font-size="12.5" fill="#1f2328" text-anchor="start" font-weight="400">Without sharing</text>
+<rect x="172.5" y="72" width="11" height="11" rx="3" fill="#257de0"/>
+<text x="189.5" y="82" font-size="12.5" fill="#1f2328" text-anchor="start" font-weight="400">With sharing</text>
+<line x1="62" y1="296" x2="832" y2="296" stroke="#e6e8eb" stroke-width="1"/>
+<text x="52" y="300" font-size="11.5" fill="#59636e" text-anchor="end" font-weight="400">0%</text>
+<line x1="62" y1="250" x2="832" y2="250" stroke="#e6e8eb" stroke-width="1"/>
+<text x="52" y="254" font-size="11.5" fill="#59636e" text-anchor="end" font-weight="400">25%</text>
+<line x1="62" y1="204" x2="832" y2="204" stroke="#e6e8eb" stroke-width="1"/>
+<text x="52" y="208" font-size="11.5" fill="#59636e" text-anchor="end" font-weight="400">50%</text>
+<line x1="62" y1="158" x2="832" y2="158" stroke="#e6e8eb" stroke-width="1"/>
+<text x="52" y="162" font-size="11.5" fill="#59636e" text-anchor="end" font-weight="400">75%</text>
+<line x1="62" y1="112" x2="832" y2="112" stroke="#e6e8eb" stroke-width="1"/>
+<text x="52" y="116" font-size="11.5" fill="#59636e" text-anchor="end" font-weight="400">100%</text>
+<path d="M115.2 296V257.7Q115.2 253.7 119.2 253.7H152.2Q156.2 253.7 156.2 257.7V296Z" fill="#a8b1bb"/>
+<text x="135.8" y="246.7" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">23%</text>
+<path d="M160.2 296V176.7Q160.2 172.7 164.2 172.7H197.2Q201.2 172.7 201.2 176.7V296Z" fill="#257de0"/>
+<text x="180.8" y="165.7" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">67%</text>
+<text x="158.2" y="316" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="400">Clear day</text>
+<path d="M307.8 296V259.5Q307.8 255.5 311.8 255.5H344.8Q348.8 255.5 348.8 259.5V296Z" fill="#a8b1bb"/>
+<text x="328.2" y="248.5" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">22%</text>
+<path d="M352.8 296V162Q352.8 158 356.8 158H389.8Q393.8 158 393.8 162V296Z" fill="#257de0"/>
+<text x="373.2" y="151" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">75%</text>
+<text x="350.8" y="316" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="400">Partly cloudy</text>
+<path d="M500.2 296V268.7Q500.2 264.7 504.2 264.7H537.2Q541.2 264.7 541.2 268.7V296Z" fill="#a8b1bb"/>
+<text x="520.8" y="257.7" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">17%</text>
+<path d="M545.2 296V130.7Q545.2 126.7 549.2 126.7H582.2Q586.2 126.7 586.2 130.7V296Z" fill="#257de0"/>
+<text x="565.8" y="119.7" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">92%</text>
+<text x="543.2" y="316" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="400">Overcast, windy*</text>
+<path d="M692.8 296V263.2Q692.8 259.2 696.8 259.2H729.8Q733.8 259.2 733.8 263.2V296Z" fill="#a8b1bb"/>
+<text x="713.2" y="252.2" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">20%</text>
+<path d="M737.8 296V213.5Q737.8 209.5 741.8 209.5H774.8Q778.8 209.5 778.8 213.5V296Z" fill="#257de0"/>
+<text x="758.2" y="202.5" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="600">47%</text>
+<text x="735.8" y="316" font-size="12.5" fill="#1f2328" text-anchor="middle" font-weight="400">Cold, clear</text>
+<text x="28" y="344" font-size="11.5" fill="#59636e" text-anchor="start" font-weight="400">* The windy scenario assumes far more wind than Ankara really has (see docs/simulation.md).</text>
+</svg>
