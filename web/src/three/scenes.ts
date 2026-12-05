@@ -11,6 +11,7 @@ import type { HomeSpec, HomeState, Snapshot } from '../types'
 import { blob, canvasTex, disposeTree, LIVE, M, makeHouse, rbox, sunDir, tree, V } from './models'
 
 import { LOW_POWER } from '../mobile'
+import { skyLight } from './skyModel'
 
 const DPR = Math.min(window.devicePixelRatio || 1, LOW_POWER ? 1.5 : 1.75)
 
@@ -92,15 +93,19 @@ export function ortho(w: number, h: number, fh: number) {
   return new THREE.OrthographicCamera((-fh * a) / 2, (fh * a) / 2, fh / 2, -fh / 2, 0.1, 200)
 }
 
-/** Day/night lighting from the simulated sun. */
-export function applySun(R: Rig, target: THREE.Vector3, dist: number, az: number, el: number, dark: boolean) {
+/** Day/night lighting from the simulated sun, dimmed and flattened by the simulated cloud cover. */
+export function applySun(R: Rig, target: THREE.Vector3, dist: number, az: number, el: number, dark: boolean, cloud = 0) {
   const day = THREE.MathUtils.smoothstep(el, -4, 8)
+  const sky = skyLight(cloud)
   R.sun.position.copy(target).addScaledVector(sunDir(az, el), dist)
   R.sun.target.position.copy(target)
-  R.sun.intensity = 0.25 + 2.35 * day
-  R.sun.color.setHSL(0.09, 0.6 - 0.35 * day, 0.75 + 0.2 * day)
-  R.hemi.intensity = 0.12 + 0.25 * day
-  R.s.environmentIntensity = (dark ? 0.25 : 0.3) + (dark ? 0.45 : 0.45) * day
+  R.sun.intensity = 0.25 + 2.35 * day * sky.sun
+  R.sun.color.setHSL(0.09, (0.6 - 0.35 * day) * (1 - 0.85 * sky.grey), 0.75 + 0.2 * day)
+  R.hemi.intensity = (0.12 + 0.25 * day) * (1 + (sky.fill - 1) * day)
+  // overcast: less light overall (the engine's global irradiance falls), and what is left is flat and grey
+  const dim = 1 - (1 - sky.global) * 0.55 * day
+  R.s.environmentIntensity = ((dark ? 0.25 : 0.3) + 0.45 * day) * dim
+  R.r.toneMappingExposure = (dark ? 1.0 : 1.05) * (1 - 0.12 * sky.grey * day)
   M.glass.emissiveIntensity = (1 - day) * 1.3
   LIVE.lamp.emissiveIntensity = (1 - day) * 3.2
   return day
@@ -198,10 +203,10 @@ export class PhoneScene {
   }
 
   update(st: HomeState, weather: Snapshot['weather']) {
-    const sk = `${Math.round(weather.sun_az)}|${Math.round(weather.sun_elev)}|${st.ev_kw > 0.05}|${st.bat_kw > 0.05}`
+    const sk = `${Math.round(weather.sun_az)}|${Math.round(weather.sun_elev)}|${Math.round(weather.cloud * 20)}|${st.ev_kw > 0.05}|${st.bat_kw > 0.05}`
     if (sk === this.lastSun) return
     this.lastSun = sk
-    const day = applySun(this.R, this.look, 22, weather.sun_az, weather.sun_elev, false)
+    const day = applySun(this.R, this.look, 22, weather.sun_az, weather.sun_elev, false, weather.cloud)
     this.R.s.background = day < 0.5 ? this.nightTex : this.bgTex
     LIVE.cable.emissiveIntensity = st.ev_kw > 0.05 ? 1.6 : 0
     this.dirty = true

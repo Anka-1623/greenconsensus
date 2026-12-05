@@ -48,7 +48,14 @@ function House3DScene({ home, weather }: { home: Home; weather: Snapshot['weathe
   return <canvas ref={cv} />
 }
 
-export function Grid3D(props: { snap: Snapshot; selected: Pick; onPick: (p: Pick) => void; resetKey: number }) {
+/** Where the guided tour wants the city camera; a new `key` starts a new glide. */
+export interface Glide {
+  key: number
+  to: Pick | null
+  zoom: number
+}
+
+export function Grid3D(props: { snap: Snapshot; selected: Pick; onPick: (p: Pick) => void; resetKey: number; glide?: Glide }) {
   if (!webglAvailable()) return <No3D kind="city" />
   return (
     <ErrorBoundary fallback={<No3D kind="city" />}>
@@ -57,7 +64,7 @@ export function Grid3D(props: { snap: Snapshot; selected: Pick; onPick: (p: Pick
   )
 }
 
-function Grid3DScene({ snap, selected, onPick, resetKey }: { snap: Snapshot; selected: Pick; onPick: (p: Pick) => void; resetKey: number }) {
+function Grid3DScene({ snap, selected, onPick, resetKey, glide }: { snap: Snapshot; selected: Pick; onPick: (p: Pick) => void; resetKey: number; glide?: Glide }) {
   const cv = useRef<HTMLCanvasElement>(null)
   const lay = useRef<HTMLDivElement>(null)
   const sc = useRef<CityScene | null>(null)
@@ -94,6 +101,9 @@ function Grid3DScene({ snap, selected, onPick, resetKey }: { snap: Snapshot; sel
   useEffect(() => {
     if (resetKey) sc.current?.resetView()
   }, [resetKey])
+  useEffect(() => {
+    if (glide && ready) sc.current?.glide(glide.to, glide.zoom)
+  }, [glide, ready])
   if (failed) return <No3D kind="city" />
   return (
     <>

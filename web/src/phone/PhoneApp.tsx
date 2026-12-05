@@ -4,6 +4,7 @@ import { api, useHomeHistory } from '../api'
 import { clock, kw, kwh, n, pct } from '../format'
 import { House3D } from '../three/View3D'
 import { LineChart } from '../ui/LineChart'
+import { skyWord } from '../three/skyModel'
 import type { Device, Home, Snapshot } from '../types'
 import { openReport } from '../session'
 
@@ -17,12 +18,7 @@ const AMBER = '#e2a23a'
 const GRAY = '#b9b4aa'
 const quiet = (p: Promise<unknown>) => p.catch(() => {})
 
-function sky(cloud: number, elev: number) {
-  if (elev < -1) return 'Gece'
-  if (cloud < 0.2) return 'Açık'
-  if (cloud < 0.55) return 'Parçalı bulutlu'
-  return 'Kapalı'
-}
+const sky = (cloud: number, elev: number) => (elev < -1 ? 'Gece' : skyWord(cloud))
 
 function SunIcon({ night }: { night: boolean }) {
   return night ? (

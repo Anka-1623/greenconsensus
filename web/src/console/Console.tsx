@@ -1,10 +1,13 @@
 // Right screen: the grid operator console.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, cityCtl, type Conn } from '../api'
 import { kw, kwh, n, pct, short } from '../format'
+import { skyWord } from '../three/skyModel'
 import { signalMode, trafficWord } from '../three/trafficMode'
-import { Grid3D } from '../three/View3D'
+import { Grid3D, type Glide } from '../three/View3D'
 import { GridDiagram } from './GridDiagram'
+import { JuryTour } from './JuryTour'
+import { STEPS, sunniestHome } from './tourSteps'
 import type { Building, Pick, Snapshot } from '../types'
 import { ProjectView } from './ProjectView'
 import { ConsensusView, HomesView, LedgerView, LinesView, PlantsView, ReportsView, ScenariosView, SettingsView, SharingView } from './views'
@@ -60,7 +63,7 @@ const TITLES: Record<ViewId, string> = {
   settings: 'Ayarlar',
 }
 
-export function TopBar({ snap, title, go }: { snap: Snapshot; title: string; go: (v: ViewId) => void }) {
+export function TopBar({ snap, title, go, tour }: { snap: Snapshot; title: string; go: (v: ViewId) => void; tour?: () => void }) {
   const t = snap.time
   const speed = (s: number) => api.control({ speed: s, paused: false })
   return (
@@ -70,6 +73,7 @@ export function TopBar({ snap, title, go }: { snap: Snapshot; title: string; go:
         <div className="sub">Çamlık Mikro Şebekesi · {t.date} {t.clock} (simüle saat)</div>
       </div>
       <div className="ctrl">
+        {tour && <button className="btn tour-go" onClick={tour} title="Altı adımda konsolu gezdirir: şehir, mahalle, paylaşım, kayıt defteri, konsensüs, cevap. Simülasyona dokunmaz.">▶ Jüri turu</button>}
         <button className={`btn ${t.paused ? 'on' : ''}`} onClick={() => api.control({ paused: !t.paused })} aria-label={t.paused ? 'devam' : 'duraklat'}>
           {t.paused ? '▶' : '❚❚'}
         </button>
@@ -102,6 +106,16 @@ function Kpis({ snap }: { snap: Snapshot }) {
   )
 }
 
+/** The weather the engine is simulating; the 3D sky follows it. */
+function WeatherTag({ snap }: { snap: Snapshot }) {
+  const w = snap.weather
+  return (
+    <span className="tag" title={`Motorun hava modeli: ${skyWord(w.cloud).toLocaleLowerCase('tr')}, bulutluluk %${n(w.cloud * 100, 0)}, rüzgâr ${n(w.wind_ms)} m/s, ${n(w.temp_c, 0)} °C. Işık ve bulut miktarı buna uyar; bulutların yeri ve yönü süslemedir, yağış modellenmez.`}>
+      bulut %{n(w.cloud * 100, 0)} · {n(w.wind_ms, 0)} m/s
+    </span>
+  )
+}
+
 /** Road traffic and what the signals are doing. A model of the day: it never enters the energy balance. */
 function TrafficTag({ snap }: { snap: Snapshot }) {
   const c = snap.city
@@ -117,14 +131,15 @@ function TrafficTag({ snap }: { snap: Snapshot }) {
   )
 }
 
-function MapPanel({ snap, selected, onPick, conn, big }: { snap: Snapshot; selected: Pick; onPick: (p: Pick) => void; conn: Conn; big?: boolean }) {
+function MapPanel({ snap, selected, onPick, conn, big, glide }: { snap: Snapshot; selected: Pick; onPick: (p: Pick) => void; conn: Conn; big?: boolean; glide?: Glide }) {
   const [reset, setReset] = useState(0)
   return (
     <div className="map">
-      <Grid3D snap={snap} selected={selected} onPick={onPick} resetKey={reset} />
+      <Grid3D snap={snap} selected={selected} onPick={onPick} resetKey={reset} glide={glide} />
       <div className="maptools">
         <button className="btn" onClick={() => setReset((r) => r + 1)}>Görünümü sıfırla</button>
         <span className={`tag ${conn === 'live' ? 'live' : 'down'}`}>{conn === 'live' ? 'canlı · simülasyon' : 'motor bağlantısı yok'}</span>
+        <WeatherTag snap={snap} />
         <TrafficTag snap={snap} />
       </div>
       <div className="maplegend">
@@ -439,7 +454,31 @@ export function Console({ snap, conn, homeId, setHomeId, win, setWin }: { snap: 
   const withRight = ['overview', 'map', 'plants', 'lines', 'sharing', 'homes'].includes(view)
   const counts: Partial<Record<ViewId, string>> = { homes: String(20 + buildings.length), plants: '6', lines: '2', sharing: String(snap.totals.active_allocs) }
   const t = snap.time
-  const top = (v: ViewId) => <TopBar snap={snap} title={TITLES[v]} go={setView} />
+  // the guided tour: which step is on screen, and where it sends the city camera
+  const [tour, setTour] = useState<number | null>(null)
+  const [tourHome, setTourHome] = useState('E07')
+  const [glide, setGlide] = useState<Glide | undefined>()
+  const snapRef = useRef(snap)
+  useEffect(() => {
+    snapRef.current = snap
+  })
+  const tourGo = useCallback(
+    (i: number) => {
+      const st = STEPS[i]
+      const id = st.pickHome ? sunniestHome(snapRef.current) : tourHome
+      if (st.pickHome) {
+        setTourHome(id)
+        setPick({ type: 'home', id })
+        setHomeId(id)
+      }
+      if (st.camera) setGlide({ key: Date.now(), ...st.camera(id) })
+      setView(st.view)
+      setTour(i)
+    },
+    [tourHome, setHomeId],
+  )
+  const tourEnd = useCallback(() => setTour(null), [])
+  const top = (v: ViewId) => <TopBar snap={snap} title={TITLES[v]} go={setView} tour={tour === null ? () => tourGo(0) : undefined} />
   return (
     <div className="mac">
       <div className="mac-bar" onDoubleClick={() => setWin(win === 'max' ? 'normal' : 'max')}>
@@ -486,7 +525,7 @@ export function Console({ snap, conn, homeId, setHomeId, win, setWin }: { snap: 
             <AlarmBar snap={snap} />
             {view === 'overview' && <Kpis snap={snap} />}
             {view === 'map' && <div className="note m-only">Şemayı sağa-sola kaydırarak gezin. Bir kutuya dokununca ayrıntısı açılır; kesicilere dokununca hat açılıp kapanır.</div>}
-            {view === 'overview' ? <MapPanel snap={snap} selected={pick} onPick={onPick} conn={conn} /> : <div className="map sldwrap"><GridDiagram snap={snap} pick={pick} onPick={onPick} /></div>}
+            {view === 'overview' ? <MapPanel snap={snap} selected={pick} onPick={onPick} conn={conn} glide={glide} /> : <div className="map sldwrap"><GridDiagram snap={snap} pick={pick} onPick={onPick} /></div>}
             {view === 'overview' && <LedgerStrip snap={snap} />}
           </main>
         )}
@@ -509,6 +548,7 @@ export function Console({ snap, conn, homeId, setHomeId, win, setWin }: { snap: 
           </aside>
         )}
       </div>
+      {tour !== null && <JuryTour key={tour} step={tour} snap={snap} homeId={tourHome} buildings={buildings.length} go={tourGo} close={tourEnd} />}
     </div>
   )
 }
