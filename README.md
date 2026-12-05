@@ -15,9 +15,9 @@ simulated in **Rust**, running **in your browser** through WebAssembly.
 ![Avalanche](https://img.shields.io/badge/anchors-Avalanche%20Fuji%20testnet-e84142?logo=avalanche&logoColor=white)
 ![Status](https://img.shields.io/badge/status-simulation%20prototype-d97706)
 
-<img src="docs/media/city-day.webp" width="100%" alt="Animated isometric 3D city over one simulated day: solar fields, a gas power plant, wind turbines, apartment blocks, towers and a neighbourhood of 20 homes. Windows light up at night.">
+<img src="docs/media/city-day.webp" width="100%" alt="Animated isometric 3D city over one simulated day: solar fields, a gas power plant, wind turbines, apartment blocks, towers and a neighbourhood of 20 homes, with a harbour, farmland and villages around it. Ships come and go, tractors plough, windows light up at night.">
 
-<sub><b>One simulated day, rendered by the app itself.</b> The 20 sharing homes are at the front right, inside a city of 42 buildings with its own power plants.</sub>
+<sub><b>One simulated day, rendered by the app itself.</b> The 20 sharing homes are at the front right, inside a city of 42 buildings with its own power plants.<br>The harbour, ships, countryside and tractors are scenery: they are not part of the energy model.</sub>
 
 <br>
 
