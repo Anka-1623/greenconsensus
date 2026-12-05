@@ -68,9 +68,9 @@ pub fn generate_homes(seed: u64) -> Vec<HomeSpec> {
         .map(|i| {
             // about 30 % of homes have no usable roof (tenants, shading): they rely on neighbours and GES-1
             let panels: u32 = if r.gen_bool(0.3) { 0 } else { r.gen_range(7..=23) };
-            let battery_kwh = if panels == 0 { 0.0 } else { [0.0, 0.0, 5.0, 10.0, 10.0, 15.0][r.gen_range(0..6)] };
+            let battery_kwh = if panels == 0 { 0.0 } else { [0.0, 0.0, 5.0, 10.0, 10.0, 15.0][crate::random_index(&mut r, 0..6)] };
             let ev = if r.gen_bool(0.4) {
-                let (m, c) = EVS[r.gen_range(0..EVS.len())];
+                let (m, c) = EVS[crate::random_index(&mut r, 0..EVS.len())];
                 let charger_kw = if r.gen_bool(0.6) { 7.4 } else { 11.0 };
                 let (away_from, away_to) = match r.gen_range(0..3) {
                     0 => (None, None),

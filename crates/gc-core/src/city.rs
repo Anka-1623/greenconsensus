@@ -196,7 +196,7 @@ pub fn layout(seed: u64) -> Vec<Building> {
             shops,
             pv_kwp: pv,
             flats,
-            color: PASTEL[r.gen_range(0..PASTEL.len())],
+            color: PASTEL[crate::random_index(r, 0..PASTEL.len())],
             peak_kw: peak,
         });
     };

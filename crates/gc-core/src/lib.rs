@@ -21,3 +21,11 @@ pub mod validation;
 pub mod weather;
 
 pub use sim::Sim;
+
+/// A random index in `range`, the same on every platform.
+///
+/// `gen_range` on `usize` draws 64 random bits natively but 32 on wasm32, so one seed gave the browser engine a
+/// different neighbourhood from the native one. Draw every random index through this instead.
+pub(crate) fn random_index(r: &mut impl rand::Rng, range: std::ops::Range<usize>) -> usize {
+    r.gen_range(range.start as u64..range.end as u64) as usize
+}
