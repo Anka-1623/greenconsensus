@@ -139,6 +139,8 @@ One screen, two users, **one live simulation**: the homeowner's phone on the lef
 
 **Operators** can trip the gas plant, take a solar or wind farm offline, cut the national grid (island mode with load shedding), run demand response and export PDF reports. **Homeowners** set the thermostat, schedule appliances for sunny hours, plan the car and turn sharing on or off.
 
+**First time here?** Press **▶ Jüri turu** (guided tour) in the console's top bar. Six steps, with live numbers: the whole city, the home with the most surplus right now, sharing, the ledger, the consensus lab, and the answer with its limits. The tour only moves the camera and switches pages; the simulation runs on untouched.
+
 <details>
 <summary><b>On a real phone-sized screen</b></summary>
 <br>

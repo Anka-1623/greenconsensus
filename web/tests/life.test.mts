@@ -4,6 +4,9 @@ import type { Vessel } from '../src/three/harborSim.ts'
 import { drivable, fieldAt, planFarm, tractorAt, SHIFTS, along } from '../src/three/farmSim.ts'
 import { farmCells, VILLAGES } from '../src/three/countryMap.ts'
 import { ROADS } from '../src/three/cityRoads.ts'
+import { CLOUD_COUNT, SKY, cloudOpacity, cloudShown, cloudSpots, driftSpeed, skyLight, skyWord, wrapX } from '../src/three/skyModel.ts'
+import { STEPS, sunniestHome } from '../src/console/tourSteps.ts'
+import type { Snapshot } from '../src/types.ts'
 
 let fails = 0
 const check = (name: string, ok: boolean, extra = '') => {
@@ -171,6 +174,63 @@ for (const [label, fields] of [['tüm hücreler', cells], ['üçte ikisi', cells
     }),
   )
   check('sıra gelmeden tarla eski rengine dönmüş oluyor', faded)
+}
+
+/* ================= sky ================= */
+{
+  // the engine's own split of irradiance (crates/gc-core/src/weather.rs)
+  const engine = (c: number) => {
+    const ghi = 1 - 0.75 * Math.pow(c, 3.4)
+    const kd = Math.min(1, 0.12 + 0.8 * c)
+    return { direct: ghi * (1 - kd), diffuse: ghi * kd }
+  }
+  const cs = [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1]
+  check('açık gökte güneş tam, gri yok', skyLight(0).sun === 1 && skyLight(0).grey === 0 && skyLight(0).fill === 1)
+  let follows = true
+  cs.forEach((c) => {
+    const e = engine(c)
+    if (Math.abs(Math.max(0.1, e.direct / 0.88) - skyLight(c).sun) > 1e-9) follows = false
+  })
+  check('doğrudan ışık motorun ışınım bölüşümünü izliyor', follows)
+  let mono = true
+  for (let i = 1; i < cs.length; i++) {
+    const a = skyLight(cs[i - 1]), b = skyLight(cs[i])
+    if (!(b.sun <= a.sun && b.grey >= a.grey && b.fill >= 1)) mono = false
+  }
+  // diffuse light rises with the cloud and falls again under a thick overcast, as in the engine
+  check('bulut arttıkça güneş zayıflıyor, grilik artıyor, gök ışığı açık günden az değil', mono)
+  check('kapalı gök gece kadar karanlık değil', skyLight(1).sun >= 0.1)
+  check('bulut sözcükleri telefonla aynı eşiklerde', skyWord(0.19) === 'Açık' && skyWord(0.2) === 'Parçalı bulutlu' && skyWord(0.55) === 'Kapalı')
+
+  const spots = cloudSpots()
+  check('her seferinde aynı gök', JSON.stringify(spots) === JSON.stringify(cloudSpots()))
+  check(`${CLOUD_COUNT} bulut, hepsi gök şeridinde`, spots.length === CLOUD_COUNT && spots.every((c) => c.x >= SKY.x0 && c.x <= SKY.x1 && c.z >= SKY.z0 && c.z <= SKY.z1))
+  const count = (c: number) => spots.filter((s) => cloudShown(c, s.from) > 0.5).length
+  const shown = [0, 0.05, 0.25, 0.5, 0.75, 1].map(count)
+  check('bulut sayısı bulutlulukla birlikte artıyor', shown.every((n, i) => i === 0 || n >= shown[i - 1]) && shown[0] === 0 && shown[5] === CLOUD_COUNT, shown.join(' → '))
+  check('görünen bulut oranı bulutluluğa yakın', [0.25, 0.5, 0.75].every((c) => Math.abs(count(c) / CLOUD_COUNT - c) < 0.08))
+  check('kayma: rüzgârsız ya da duraklatılmışken durur, rüzgârla hızlanır', driftSpeed(0, 1) === 0 && driftSpeed(8, 0) === 0 && driftSpeed(12, 1) > driftSpeed(4, 1))
+  check('gökten çıkan bulut öbür uçtan girer', Math.abs(wrapX(SKY.x1 + 3) - (SKY.x0 + 3)) < 1e-9 && Math.abs(wrapX(SKY.x0 - 3) - (SKY.x1 - 3)) < 1e-9)
+  check('yakınlaşınca bulutlar kayboluyor (gölgeleri kalır)', cloudOpacity(1) > 0.5 && cloudOpacity(2.4) < 0.01 && cloudOpacity(1.8) < cloudOpacity(1.3))
+}
+
+/* ================= jury tour ================= */
+{
+  const fake = (res: number[], elev = 30, evKw = 0) =>
+    ({
+      homes: res.map((r, i) => ({ spec: { id: `E${String(i + 1).padStart(2, '0')}` }, st: { residual_kw: r, ev_kw: evKw } })),
+      weather: { sun_elev: elev, cloud: 0, wind_ms: 3 },
+      time: { clock: '13:00' },
+      totals: { shared_kw: 2, active_allocs: 3 },
+    }) as unknown as Snapshot
+  const say = STEPS[1].text
+  check('tur: 6 adım, Genel bakıştan Araştırma özetine', STEPS.length === 6 && STEPS[0].view === 'overview' && STEPS[5].view === 'project')
+  check('tur: kamera en çok fazla üreten eve gider', sunniestHome(fake([1, 4, 2])) === 'E02')
+  check('tur: kimsede fazla yoksa telefonun evi (E07)', sunniestHome(fake([0, -1])) === 'E07')
+  const after = say(fake([3, 0], 30, 2), 'E02', 42)
+  check('tur: seçilen evin fazlası bitince mahalle için yanlış hüküm yok', /E02 evinin güneşi/.test(after) && /araç şarj/.test(after) && /1 evde fazla var/.test(after) && !/hiçbir/.test(after))
+  check('tur: gece metni', /güneş yok/.test(say(fake([0, 0], -10), 'E01', 42)))
+  check('tur: gündüz hiçbir evde fazla yoksa bunu söyler', /hiçbir evde güneş fazlası yok/.test(say(fake([0, -2]), 'E01', 42)))
 }
 
 console.log(fails ? `${fails} kontrol BAŞARISIZ` : 'Tüm kontroller geçti')

@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { AssetId, Building, HomeSpec, Pick, Snapshot } from '../types'
 import { apartment, factory, lifeguard, lounger, mall, markM, mosque, NIGHT, park, pick, powerPlant, rnd, school, substation, tower, umbrella } from './cityModels'
-import { container, disposeTree, glow, lamp, makeHouse, mesh, pylon, rbox, solarFarm, transformer, tree, turbine, V } from './models'
+import { container, disposeTree, glow, lamp, makeHouse, mesh, pylon, rbox, solarFarm, sunDir, transformer, tree, turbine, V } from './models'
 import { ROADS } from './cityRoads'
 import { applySun, fmt, frameHeight, ortho, rig, type Rig } from './scenes'
 import { CITY, COAST, coastZ } from './countryMap'
@@ -14,6 +14,8 @@ import { Harbor } from './harbor'
 import { HARBOR } from './harborSim'
 import { Traffic } from './traffic'
 import { signalMode } from './trafficMode'
+import { Clouds } from './clouds'
+import { skyLight } from './skyModel'
 import type { StepOptions } from './trafficSim'
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o)
@@ -50,6 +52,7 @@ const BOUNDS = { x0: -185, x1: 115, z0: -66, z1: 105 }
 const WHEEL_SPEED = 2.2
 const HAZE_DAY = new THREE.Color(0x4a6072)
 const HAZE_NIGHT = new THREE.Color(0x0b1117)
+const HAZE_OVERCAST = new THREE.Color(0x5b6671)
 
 export class CityScene {
   private R: Rig
@@ -78,6 +81,8 @@ export class CityScene {
   private arc: { mesh: THREE.Group; key: string; curve: THREE.CatmullRomCurve3 } | null = null
   private labels: { el: HTMLDivElement; p: THREE.Vector3; key: string }[] = []
   private sunKey = ''
+  private skyKey = ''
+  private clouds: Clouds
   private bNight: { m: THREE.MeshStandardMaterial; k: number }[][] = []
   private dayK = 1
   private darkKey = ''
@@ -86,7 +91,7 @@ export class CityScene {
   private traffic: Traffic
   private farm: Farm
   private harbor: Harbor
-  private fly: { from: THREE.Vector3; to: THREE.Vector3; z0: number; z1: number; t: number } | null = null
+  private fly: { from: THREE.Vector3; to: THREE.Vector3; z0: number; z1: number; t: number; dur: number } | null = null
   private tOpt: StepOptions = { density: 0.5, flash: false, dark: false, speed: 1 }
 
   constructor(cv: HTMLCanvasElement, lay: HTMLDivElement, homes: HomeSpec[], buildings: Building[], onPick: (p: Pick) => void) {
@@ -116,8 +121,16 @@ export class CityScene {
     this.traffic = new Traffic(s)
     this.farm = new Farm(s, farmPlan)
     this.harbor = new Harbor(s)
+    this.clouds = new Clouds(s)
+    // the ambient occlusion pass would treat the see-through clouds as solid: leave them out of it
+    const ao = this.R.gtao as unknown as { overrideVisibility(): void }
+    const hideForAo = ao.overrideVisibility.bind(ao)
+    ao.overrideVisibility = () => {
+      hideForAo()
+      this.clouds.group.visible = false
+    }
     // `?debug` exposes the traffic's counters (used by the browser tests; harmless otherwise)
-    if (new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __gc?: unknown }).__gc = { focus: (x: number, z: number, zoom: number) => { this.controls.target.set(x, 0, z); this.cam.position.set(x, 0, z).add(CAM_DIR); this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); this.controls.update() }, opts: () => this.tOpt, traffic: () => this.traffic.sim.stats(), cars: () => this.traffic.sim.cars.filter((c) => c.active).map((c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.v.toFixed(2)]), lights: () => this.traffic.signalNodes().map((n) => [n.x, n.z, this.traffic.sim.light(n, 0), this.traffic.sim.light(n, 1)]), harbor: () => this.harbor.sim.stats(), farm: () => this.farm.stats() }
+    if (new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __gc?: unknown }).__gc = { focus: (x: number, z: number, zoom: number) => { this.controls.target.set(x, 0, z); this.cam.position.set(x, 0, z).add(CAM_DIR); this.cam.zoom = zoom; this.cam.updateProjectionMatrix(); this.controls.update() }, opts: () => this.tOpt, traffic: () => this.traffic.sim.stats(), cars: () => this.traffic.sim.cars.filter((c) => c.active).map((c) => [+c.x.toFixed(2), +c.z.toFixed(2), +c.v.toFixed(2)]), lights: () => this.traffic.signalNodes().map((n) => [n.x, n.z, this.traffic.sim.light(n, 0), this.traffic.sim.light(n, 1)]), harbor: () => this.harbor.sim.stats(), farm: () => this.farm.stats(), sky: () => ({ ...this.clouds.stats(), sun: +this.R.sun.intensity.toFixed(2), hemi: +this.R.hemi.intensity.toFixed(2), env: +this.R.s.environmentIntensity.toFixed(2) }) }
 
     // buildings from the engine layout
     for (const b of buildings) {
@@ -452,8 +465,8 @@ export class CityScene {
     if (to) this.flyTo(to, Math.min(this.controls.maxZoom, Math.max(6, this.cam.zoom * 1.8)))
   }
 
-  private flyTo(to: THREE.Vector3, zoom: number) {
-    this.fly = { from: this.controls.target.clone(), to, z0: this.cam.zoom, z1: zoom, t: 0 }
+  private flyTo(to: THREE.Vector3, zoom: number, dur = 0.45) {
+    this.fly = { from: this.controls.target.clone(), to, z0: this.cam.zoom, z1: zoom, t: 0, dur }
   }
 
   /** Moves the target (keeping the viewing angle) and zooms, one frame of a glide; then keeps the view on the land. */
@@ -462,7 +475,7 @@ export class CityScene {
     const shift = V(0, 0, 0)
     const f = this.fly
     if (f) {
-      f.t = Math.min(1, f.t + dt / 0.45)
+      f.t = Math.min(1, f.t + dt / f.dur)
       const k = f.t * f.t * (3 - 2 * f.t)
       shift.copy(f.from).lerp(f.to, k).sub(t)
       this.cam.zoom = f.z0 * (f.z1 / f.z0) ** k
@@ -487,11 +500,10 @@ export class CityScene {
     if (o) this.onPick(o.userData.pick as Pick)
   }
 
-  /** Smoothly frame a point (used when something is selected from the UI). */
-  focus(p: Pick) {
-    const t = p.type === 'home' ? this.homePos.get(p.id) : p.type === 'building' ? this.bPos.get(p.id)?.[0] : undefined
-    if (!t) return
-    this.flyTo(t.clone(), Math.max(this.cam.zoom, 6))
+  /** A slow glide for the guided tour: to a home or building, or back to the opening view (`null`). Keeps the viewing angle. */
+  glide(to: Pick | null, zoom: number) {
+    const t = !to ? HOME : to.type === 'home' ? this.homePos.get(to.id) : to.type === 'building' ? this.bPos.get(to.id)?.[0] : undefined
+    if (t) this.flyTo(t.clone(), zoom, 1.6)
   }
 
   resetView() {
@@ -524,6 +536,7 @@ export class CityScene {
     this.traffic.update(dt, this.tOpt)
     this.harbor.update(dt, this.tOpt.speed)
     this.farm.update(dt)
+    this.clouds.update(dt, this.cam.zoom)
     for (const r of this.rotors) r.r.rotation.z -= dt * this.rot[r.k]
     for (const m of [...Object.values(this.movers), ...this.drops.values()]) {
       if (!m.speed || !m.dots.length) continue
@@ -570,17 +583,25 @@ export class CityScene {
     }
     // tractors keep to the simulated clock
     this.farm.sync(snap.time.day, snap.time.h, snap.time.speed, snap.time.paused)
-    const sk = `${Math.round(snap.weather.sun_az / 2)}|${Math.round(snap.weather.sun_elev)}`
-    if (sk !== this.sunKey) {
-      this.sunKey = sk
-      const day = applySun(this.R, LOOK, 150, snap.weather.sun_az, snap.weather.sun_elev, true)
+    const w = snap.weather
+    const sk = `${Math.round(w.sun_az / 2)}|${Math.round(w.sun_elev)}`
+    const wk = `${sk}|${Math.round(w.cloud * 20)}`
+    if (wk !== this.skyKey) {
+      this.skyKey = wk
+      const day = applySun(this.R, LOOK, 150, w.sun_az, w.sun_elev, true, w.cloud)
       this.dayK = day
-      ;(this.R.s.fog as THREE.Fog).color.copy(HAZE_NIGHT).lerp(HAZE_DAY, day)
-      ;(this.R.s.background as THREE.Color).copy(HAZE_NIGHT).lerp(HAZE_DAY, day)
-      for (const n of NIGHT) n.m.emissiveIntensity = (1 - day) * n.k
-      this.darkKey = ''
-      this.R.r.shadowMap.needsUpdate = true
+      const haze = HAZE_DAY.clone().lerp(HAZE_OVERCAST, skyLight(w.cloud).grey)
+      ;(this.R.s.fog as THREE.Fog).color.copy(HAZE_NIGHT).lerp(haze, day)
+      ;(this.R.s.background as THREE.Color).copy(HAZE_NIGHT).lerp(haze, day)
+      // the shadow map depends on where the sun is, not on how bright it is
+      if (sk !== this.sunKey) {
+        this.sunKey = sk
+        for (const n of NIGHT) n.m.emissiveIntensity = (1 - day) * n.k
+        this.darkKey = ''
+        this.R.r.shadowMap.needsUpdate = true
+      }
     }
+    this.clouds.set(w.cloud, w.wind_ms, this.tOpt.speed, this.dayK, sunDir(w.sun_az, w.sun_elev))
     // Çamlık homes
     for (const h of snap.homes) {
       const r = h.st.residual_kw
@@ -721,6 +742,7 @@ export class CityScene {
     this.labels.forEach((l) => l.el.remove())
     this.traffic.dispose()
     this.harbor.dispose()
+    this.clouds.dispose()
     NIGHT.length = 0
     this.R.r.dispose()
   }

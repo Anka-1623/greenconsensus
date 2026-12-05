@@ -98,7 +98,8 @@ The sea, beach, harbour, farmland, villages, hills, the 154 kV line to the horiz
 
 - **Harbour** ([`harborSim.ts`](../web/src/three/harborSim.ts)): ferries, a freighter and small boats arrive from the open sea, wait at anchor, come in, tie up, back out and leave, one under way at a time. Their pace follows the traffic (stopped when paused, faster at 600×), not a timetable.
 - **Tractors** ([`farmSim.ts`](../web/src/three/farmSim.ts)): one per village, following the **simulated clock**: 07:00–11:30 and 13:00–17:30, a different field in turn. Turned soil stays dark and fades before the field is due again.
-- `npm run test:life` checks without a browser that vessels never touch each other, the quay or the breakwaters, and that tractors stay on tracks and fields, off the roads and out of the villages.
+- **Sky** ([`skyModel.ts`](../web/src/three/skyModel.ts), [`clouds.ts`](../web/src/three/clouds.ts)): the light and the amount of cloud **follow the engine's weather** (`weather.rs`). Direct sunlight and the overall light fall with the engine's own split of global and diffuse irradiance, so an overcast sky is darker and flatter; the share of the sky that is covered tracks the cloud fraction; clouds drift faster in stronger wind and stop when the simulation is paused. Where each cloud is and which way it drifts is decoration. There is no rain or snow because the engine has none. Clouds fade out when you zoom in; their shadows stay.
+- `npm run test:life` checks without a browser that vessels never touch each other, the quay or the breakwaters, that tractors stay on tracks and fields, off the roads and out of the villages, that the sky's light follows the engine's irradiance split, and that the guided tour's text stays true when a home's surplus ends.
 
 ## Checked against real data
 

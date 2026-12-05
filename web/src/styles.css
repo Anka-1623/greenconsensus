@@ -382,3 +382,26 @@ tr.selrow td { background: #16202a }
 .no3d svg { opacity: .7 }
 .hero:has(.no3d) .hint { display: none }
 .m-root .maptools { flex-wrap: wrap; justify-content: flex-end; left: 12px }
+
+/* jury tour (console/JuryTour.tsx): a card over the bottom of the console window */
+.btn.tour-go { border-color: #2f6f57; color: var(--green) }
+.tour-host { position: relative; height: 0; z-index: 40 }
+.tour { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(620px, calc(100% - 28px)); background: rgba(16, 22, 29, .96); border: 1px solid #2c4a3f; border-radius: 12px; padding: 12px 16px 12px; box-shadow: 0 22px 60px -18px rgba(0, 0, 0, .85); color: var(--c-text) }
+.tour-h { display: flex; align-items: center; gap: 10px }
+.tour-n { font-family: "IBM Plex Mono", monospace; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--green) }
+.tour-dots { display: flex; gap: 4px; margin-left: auto }
+.tour-dots i { width: 14px; height: 3px; border-radius: 2px; background: #2a3440 }
+.tour-dots i.done { background: #2f6f57 }
+.tour-dots i.on { background: var(--green) }
+.tour-x { background: none; border: 0; color: var(--c-muted); font-size: 13px; padding: 2px 4px; cursor: pointer }
+.tour-x:hover { color: var(--c-text) }
+.tour h3 { margin: 8px 0 4px; font-size: 16px; font-weight: 600 }
+.tour p { margin: 0; font-size: 13px; line-height: 1.55; color: #c7d1da; max-width: 68ch }
+.tour-bar { height: 2px; background: #222b35; border-radius: 2px; margin: 11px 0 9px; overflow: hidden }
+.tour-bar i { display: block; height: 100%; background: var(--green); transition: width .1s linear }
+.tour-ctl { display: flex; gap: 6px; justify-content: flex-end }
+.tour-ctl .btn:disabled { opacity: .4 }
+.m-root .tour-host { position: fixed; left: 0; right: 0; bottom: 0 }
+.m-root .tour { bottom: 10px; width: calc(100% - 20px) }
+.m-root .tour p { font-size: 12.5px }
+@media (prefers-reduced-motion: reduce) { .tour-bar i { transition: none } }
