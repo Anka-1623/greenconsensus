@@ -132,7 +132,7 @@ fn mc_check(seed: u64) -> Vec<McCheck> {
             for _ in 0..trials {
                 // partial Fisher-Yates: the first k entries are a uniform k-subset; attackers are ids < m
                 for i in 0..k {
-                    let j = rng.gen_range(i..n);
+                    let j = crate::random_index(&mut rng, i..n);
                     idx.swap(i, j);
                 }
                 let bad = idx[..k].iter().filter(|&&v| v < m).count();
@@ -219,7 +219,7 @@ fn stake_rows(cfg: &ConsensusConfig, seed: u64) -> Vec<StakeRow> {
             let mut order: Vec<usize> = (0..n).collect();
             if placement == "rastgele" {
                 for i in 0..n {
-                    let j = rng.gen_range(i..n);
+                    let j = crate::random_index(&mut rng, i..n);
                     order.swap(i, j);
                 }
             }
