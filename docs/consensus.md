@@ -4,7 +4,7 @@
 
 > **Research question.** Can an energy-aware, adaptive PoS-BFT mechanism use less energy than standard PoS-BFT while keeping security and performance?
 
-**Answer today: only partly.** Messages and CPU time fall against classic PBFT; energy itself is not yet measured. The app's *Research summary* page recomputes this answer from the latest run.
+**Answer today: yes in this test setup, but not for the reason the question gives.** Messages, CPU time and CPU package energy (RAPL, −52.8%) all fall against classic PBFT. The saving comes from the adaptive committee size; the energy-aware leader rule adds almost nothing. The app's *Research summary* page recomputes this answer from the latest run; in a browser, where RAPL cannot be read, it quotes the recorded run below.
 
 ## Two methods
 
@@ -81,9 +81,27 @@ Native engine, one AMD Ryzen 5 5500U laptop, 20 blocks, 4 December 2026:
 | Mean latency (simulated network) | 210 ms | 262 ms | 423 ms |
 | p95 latency | 215 ms | 287 ms | 460 ms |
 | Blocks finalised | 100% | 100% | 100% |
-| Energy (RAPL) | not measured | not measured | not measured |
+| Energy (RAPL) | see below | see below | not measured |
 
 <sub>An earlier cloud run (30 November, 20 blocks) gave the same committee-only CPU reduction, −62.7%, with different absolute times.</sub>
+
+### Energy (RAPL), 6 December 2026
+
+Same laptop (AMD Ryzen 5 5500U, governor `performance`, on mains power), native engine, started at 03:00 with nothing else running. Three runs of 200 blocks each (100 paired groups per run), with 60 s of idle power measured before and after.
+
+| Per block | PBFT | Committee | Reduction |
+|:--|--:|--:|--:|
+| CPU package energy, idle included | 4.71 J | 2.22 J | **−52.8 ± 0.3%** (paired, 95% CI) |
+| Same, idle power (2.3 W) subtracted | 3.71 J | 1.75 J | −52.8% |
+| CPU time, committee work only | 426 ms | 158 ms | −62.8 ± 0.4% |
+| CPU time, certificate checks included | 426 ms | 201 ms | −52.8 ± 0.3% |
+| Blocks finalised | 100% | 100% | |
+| Mean latency (simulated network) | 209 ms | 260 ms | +51 ms |
+
+- The three runs gave −52.7%, −52.8% and −52.8%. Runs and the idle readings are kept outside the repository.
+- The energy saving equals the CPU saving **with** certificate checks, as it should: the energy window covers all the work of a block, certificate checks included.
+- Scope: the CPU package only. Network, memory and the rest of the machine are not measured. On AMD processors the RAPL counter comes from the processor's own power model, not from a separate meter.
+- One machine and a simulated network: this is not a distributed deployment.
 
 ## How fair is the reference?
 

@@ -56,7 +56,7 @@ A street full of rooftop solar panels wastes an opportunity: at noon one roof ha
 
 > **Research question.** Can an energy-aware, adaptive PoS-BFT mechanism use less energy than standard PoS-BFT while keeping security and performance?
 
-**Answer today: only partly.** It does less work than classic PBFT, but we could not measure energy itself, and several results went against the original idea.
+**Answer today: yes in this test setup, but not for the reason the question gives.** Measured with the CPU energy counter (RAPL), a block costs **52.8% less CPU package energy** than with classic PBFT. The saving comes from the smaller committee, not from the energy-aware part, and several results went against the original idea.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/comparison-dark.svg">
@@ -69,9 +69,9 @@ A street full of rooftop solar panels wastes an opportunity: at noon one roof ha
 | CPU time, certificate checks included | 439 ms | **209 ms** (−52%) | 572 ms (+30%) |
 | Mean latency (simulated network) | 210 ms | 262 ms (+52 ms) | 423 ms |
 | Blocks finalised | 100% | 100% | 100% |
-| **Energy** | *not measured* | *not measured* | *not measured* |
+| **CPU package energy (RAPL)** | 4.71 J | **2.22 J** (−52.8 ± 0.3%) | *not measured* |
 
-<sub>Measured on 4 December 2026 with the native engine on one laptop (20 blocks, 20 Byzantine validators). Absolute times depend on the machine; running it in the browser is several times slower.</sub>
+<sub>Messages, CPU time and latency: 4 December 2026, native engine, one laptop (20 blocks, 20 Byzantine validators). Energy: 6 December 2026, same laptop, 3 runs × 200 blocks with nothing else running; the three runs gave −52.7% to −52.8% (idle included; with idle power subtracted also −52.8%). Absolute values depend on the machine; running it in the browser is several times slower, and a browser cannot read RAPL.</sub>
 
 ### What we learned, including what did not work
 
@@ -81,7 +81,7 @@ A street full of rooftop solar panels wastes an opportunity: at noon one roof ha
 | ⚠️ | **Security becomes conditional.** The committee is as safe as PBFT only while attackers stay at or below the assumed 20 of 100. |
 | ❌ | **"Energy-aware" leader selection saves nothing noticeable.** It puts the leader on a home with solar surplus in 100% of daytime blocks (random: 44%), but the leader does only about 0.02% of the work. |
 | ❌ | **A modern linear protocol sends about 10× fewer messages** than the committee, although with Ed25519 signatures it uses more CPU. |
-| ❓ | **Energy itself is still unmeasured.** The CPU energy counter (RAPL) was not readable, and CPU time is not energy. |
+| ✅ | **Energy was measured, and it falls by about half.** RAPL CPU package energy: 4.71 → 2.22 J per block (−52.8%), the same as the CPU saving once certificate checks are counted. It covers the CPU package only: no network, no memory. |
 | 🔬 | **At this scale consensus energy is negligible** next to the energy being managed, so consensus is a research component, not the product's selling point. |
 
 <details>
@@ -9143,7 +9143,7 @@ Docker, deployment and settings: [docs/running.md](docs/running.md).
 ## Read this before quoting the numbers
 
 - Everything runs on **one machine**; validators are simulated in a single process and network delay is a model.
-- **Energy was not measured.** CPU time and message counts are what we have.
+- **Energy is the CPU package only**, read from the RAPL counter of one AMD laptop (on AMD this counter comes from the processor's own power model). Network and memory energy were not measured.
 - Compared with real data for Ankara, simulated **solar output matches well**, but the **wind scenarios are far too windy**, temperatures are 2–4 K too mild. Against six metered homes and the Turkish consumption distribution, the simulated **household load peaks too much in the evening and is too large**.
 - Energy-aware validator selection and blockchain microgrid markets **already exist in the literature**. We claim no novelty there.
 

@@ -21,7 +21,7 @@ The numbering matches the limit list in the app (written in Turkish in [`sources
 | L11 | Checked against PVGIS: PV matches, wind scenarios do not, temperatures are mild. Household loads checked against six metered homes and the Turkish consumption distribution: the evening peak is too strong, the load and the heat pumps too large. Building loads are unverified. |
 | L12 | At this scale consensus energy is negligible next to the energy it manages. |
 
-Also: some references were not read in full (see below), and **energy itself has not been measured**, so the research question is only partly answered.
+Also: some references were not read in full (see below), and energy was measured only as **CPU package energy on one laptop** (RAPL, 6 December 2026: −52.8%), not as network or whole-system energy.
 
 ## Evidence labels
 
@@ -69,7 +69,7 @@ Full entries, with what was taken from each and how it was checked, are in [`sou
 
 ## Open work
 
-- [ ] Measure energy with RAPL and update the answer.
+- [x] Measure energy with RAPL and update the answer (6 December 2026, −52.8% CPU package energy).
 - [ ] Decide whether to retune wind and temperature scenarios to real data.
 - [ ] Try the app on a real phone (iOS Safari, Android Chrome).
 - [ ] Measure energy-aware leadership in a leader-centred protocol.

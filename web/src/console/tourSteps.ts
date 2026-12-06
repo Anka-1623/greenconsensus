@@ -70,7 +70,7 @@ export const STEPS: Step[] = [
     view: 'consensus',
     title: 'Araştırma sorusu: konsensüsün enerji maliyeti',
     text: (s) =>
-      `Standart PBFT'de ${s.consensus.n} doğrulayıcının hepsi her blokta oy verir. GreenConsensus güvenlik hedefini sağlayan en küçük komiteyi (${s.consensus.k} kişi) stake ağırlıklı rastgele seçer; enerji yalnız lider görevini etkiler. Önceki ölçümlerde mesaj sayısı ve işlemci süresi azaldı, onay gecikmesi arttı; “Deneyi çalıştır” ikisini bu tarayıcıda yeniden ölçer. Enerji (RAPL) henüz doğrudan ölçülmedi.`,
+      `Standart PBFT'de ${s.consensus.n} doğrulayıcının hepsi her blokta oy verir. GreenConsensus güvenlik hedefini sağlayan en küçük komiteyi (${s.consensus.k} kişi) stake ağırlıklı rastgele seçer; enerji yalnız lider görevini etkiler. Geliştirme dizüstüsünde RAPL sayacıyla ölçüldü: blok başına işlemci paket enerjisi 4,71 J'den 2,22 J'ye indi (−%52,8, 3 × 200 blok); mesaj sayısı da azaldı, onay gecikmesi arttı. “Deneyi çalıştır” mesajı ve işlemci süresini bu tarayıcıda yeniden ölçer; tarayıcı enerji sayacını okuyamaz.`,
   },
   {
     view: 'project',
