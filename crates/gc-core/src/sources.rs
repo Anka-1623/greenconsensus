@@ -30,6 +30,52 @@ pub const LCA_PV_ROOF: f64 = 41.0;
 pub const LCA_PV_UTILITY: f64 = 48.0;
 pub const LCA_WIND_ON: f64 = 11.0;
 
+/// The recorded RAPL measurement of the native engine. A browser cannot read RAPL, so on such a device the answer
+/// quotes this run instead of leaving energy empty, and says that it was measured elsewhere.
+pub struct RecordedEnergy {
+    pub date: &'static str,
+    pub machine: &'static str,
+    pub runs: usize,
+    pub blocks: usize,
+    /// Validators and committee size of the run: the record only applies to the same configuration.
+    pub n: usize,
+    pub k: usize,
+    /// CPU package energy per block, idle included (mean of the runs), J.
+    pub pbft_j: f64,
+    pub green_j: f64,
+    /// Paired per-chunk reduction of package energy, percent (mean of the runs) and the widest 95 % half-width.
+    pub reduction_pct: f64,
+    pub ci95: f64,
+    /// Lowest and highest run.
+    pub run_range: (f64, f64),
+    pub idle_w: f64,
+}
+
+/// 6 December 2026, 03:00, nothing else running; `docs/consensus.md` has the full table.
+pub const RECORDED_RAPL: RecordedEnergy = RecordedEnergy {
+    date: "6 Aralık 2026",
+    machine: "AMD Ryzen 5 5500U dizüstü, yerel motor",
+    runs: 3,
+    blocks: 200,
+    n: 100,
+    k: 61,
+    pbft_j: 4.71,
+    green_j: 2.22,
+    reduction_pct: 52.8,
+    ci95: 0.3,
+    run_range: (52.7, 52.8),
+    idle_w: 2.3,
+};
+
+impl RecordedEnergy {
+    pub fn summary(&self) -> String {
+        format!(
+            "{}, {}, {} koşu × {} blok: CPU paket enerjisi {:.2} → {:.2} J/blok, −%{:.1} ± {:.1} (%95 güven aralığı; koşular %{:.1}–{:.1}; boşta {:.1} W)",
+            self.date, self.machine, self.runs, self.blocks, self.pbft_j, self.green_j, self.reduction_pct, self.ci95, self.run_range.0, self.run_range.1, self.idle_w
+        )
+    }
+}
+
 /// Independent check of the gas factor: fuel CO2 content divided by plant efficiency, g per kWh of electricity.
 pub fn gas_factor_from_fuel() -> f64 {
     // kg/TJ × 3.6e6 J/kWh ÷ 1e12 J/TJ = kg per kWh of fuel heat; ÷ efficiency = per kWh of electricity; × 1000 = g
@@ -320,7 +366,7 @@ pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
         item("S1", "model", &[], "Rust motoru 20 evlik Çamlık mikro şebekesini ve 42 binalı şehri 30 sn adımlarla simüle eder. Sıra: kendi GES → kendi araç → kendi batarya → komşular ve tesisler (kayıplı) → topluluk bataryası → ulusal şebeke. Ürün, yetkili işletmecinin kullanacağı karar destek platformudur; evden eve satış yapmaz."),
         item("S2", "ölçüldü", &[], format!("Her enerji tahsisi SHA-256 hash zincirine yazılır; zincir her an doğrulanabilir. Şu an {} blok, {} tahsis, zincir {}.", s.ledger.blocks.len(), s.ledger.next_tx, if chain_ok { "doğrulandı" } else { "BOZUK" })),
         item("S3", "hesaplandı", &["K5", "K6"], format!("Bloklar, PBFT'deki gibi {n} doğrulayıcının hepsiyle değil, stake ağırlıklı rastgele k = {k} kişilik komiteyle onaylanır. k, hedef güvenlik riskinden (≤ {target:.0e}, saldırgan {m}/{n}) hipergeometrik dağılımla hesaplanır, varsayılmaz. Enerji yalnızca komite içinde lider seçimini etkiler; güvenlik ağırlığı yalnızca stake'ten gelir.")),
-        item("S4", "ölçüldü", &["K7"], "Enerji beyan edilmez, ölçülür: aynı iş yükü iki yöntemde Ed25519 imzalarıyla çalıştırılır, CPU paket enerjisi RAPL sayacından okunur. İzin yoksa enerji satırı boş kalır, tahmin yazılmaz."),
+        item("S4", "ölçüldü", &["K7"], "Enerji beyan edilmez, ölçülür: aynı iş yükü iki yöntemde Ed25519 imzalarıyla çalıştırılır, CPU paket enerjisi RAPL sayacından okunur. İzin yoksa enerji satırı boş kalır, tahmin yazılmaz; tarayıcı RAPL okuyamadığı için cevapta yerel motorun kayıtlı ölçümü, nerede ölçüldüğü yazılarak gösterilir."),
         item("S5", "kaynaklı", &["K1", "K2", "K3"], format!("CO₂ hesabı {REGION_NAME} katsayılarıyla yapılır ve her katsayının kaynağı raporda yer alır (şebeke {GRID_G_KWH:.1}, doğalgaz {GAS_G_KWH:.0} g/kWh).")),
     ];
 
@@ -383,11 +429,18 @@ pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
     });
     promise.push(match exp {
         None => Row { id: "V4", promise: "CPU paket enerjisi azalır (RAPL).", status: "pending", evidence: "Deney çalıştırılmadı.".into(), tag: "ölçüldü" },
+        Some(r) if !r.rapl.readable && r.n == RECORDED_RAPL.n && r.k == RECORDED_RAPL.k => Row {
+            id: "V4",
+            promise: "CPU paket enerjisi azalır (RAPL).",
+            status: "ok",
+            evidence: format!("Bu cihazda ölçülemedi (RAPL okunamıyor; tarayıcı hiç okuyamaz). Aynı yapılandırmanın kayıtlı ölçümü: {}.", RECORDED_RAPL.summary()),
+            tag: "ölçüldü",
+        },
         Some(r) if !r.rapl.readable => Row {
             id: "V4",
             promise: "CPU paket enerjisi azalır (RAPL).",
             status: "unmeasured",
-            evidence: format!("ÖLÇÜLEMEDİ: RAPL okuma izni yok, enerji satırı boş. CPU süresi enerjinin yalnızca yaklaşık göstergesidir, yerine geçmez. Açmak için: {}", rapl_st.hint),
+            evidence: format!("ÖLÇÜLEMEDİ: RAPL okuma izni yok, enerji satırı boş. CPU süresi enerjinin yalnızca yaklaşık göstergesidir, yerine geçmez. Kayıtlı ölçüm başka bir yapılandırmaya ait (n = {}, k = {}). Açmak için: {}", RECORDED_RAPL.n, RECORDED_RAPL.k, rapl_st.hint),
             tag: "ölçüldü",
         },
         Some(r) => match (&r.energy_reduction_pct, r.pbft.energy_j_per_block, r.green.energy_j_per_block) {
@@ -480,7 +533,11 @@ pub fn project(s: &Sim, exp: Option<&ExperimentResult>) -> Project {
 
     // ---- overall answer, strictly from the evidence above
     let verdict = match exp {
-        None => Verdict { level: "pending", text: format!("Soru henüz cevaplanamaz: mesaj azalması hesaplandı (−%{msg_red:.0}), ancak CPU ve enerji için deney çalıştırılmadı.") },
+        None => Verdict { level: "pending", text: format!("Bu oturumda deney çalıştırılmadı: mesaj azalması hesaplandı (−%{msg_red:.0}), CPU ve enerji için \"Deneyi çalıştır\". Kayıtlı ölçüm: {}.", RECORDED_RAPL.summary()) },
+        Some(r) if !r.rapl.readable && r.n == RECORDED_RAPL.n && r.k == RECORDED_RAPL.k && r.green.finalized_pct + 0.5 >= r.pbft.finalized_pct && p <= target => Verdict {
+            level: "supported",
+            text: format!("Bu deney koşullarında destekleniyor, ama sorudaki nedenle değil. Enerji bu cihazda ölçülemedi (RAPL okunamıyor); aynı yapılandırmanın kayıtlı ölçümü: {}. Bu cihazda ölçülen: mesaj −%{:.0}, CPU süresi {}, işlem başarısı korundu, gecikme {:+.0} ms. Azalmanın kaynağı uyarlanabilir komite boyutudur; 'enerji farkındalıklı' lider seçiminin payı toplam işin yüzde puanının binde birinden azıdır (Vaat V7). Referans n² mesajlı PBFT'dir; lider-merkezli doğrusal bir BFT çok daha az mesaj gönderir (Vaat V8). Güvenlik yalnızca saldırgan ≤ {m}/{n} varsayımı altında PBFT kadardır. Kapsam: tek makine, simüle ağ, yalnızca CPU paketi.", RECORDED_RAPL.summary(), (1.0 - r.green.messages_per_block / r.pbft.messages_per_block) * 100.0, match &r.cpu_reduction_pct { Some(c) => format!("−%{:.0} ± {:.0}", c.mean, c.ci95), None => "azaldı".into() }, r.green.latency_ms_mean - r.pbft.latency_ms_mean),
+        },
         Some(r) if !r.rapl.readable => {
             let cpu = match (&r.cpu_reduction_pct, &r.baselines.green_with_cert_reduction_pct) {
                 (Some(c), Some(w)) => format!("CPU süresi −%{:.0} ± {:.0} (sertifika doğrulaması dahil −%{:.0} ± {:.0})", c.mean, c.ci95, w.mean, w.ci95),
@@ -541,6 +598,17 @@ mod tests {
     #[test]
     fn decimal_comma_only_between_digits() {
         assert_eq!(dec("183.4 g. Sonra 5.1e-3 ve v. 2"), "183,4 g. Sonra 5,1e-3 ve v. 2");
+    }
+
+    #[test]
+    fn the_recorded_energy_run_is_consistent() {
+        let r = &RECORDED_RAPL;
+        // the paired reduction and the ratio of the means must tell the same story (within a point)
+        let ratio = (1.0 - r.green_j / r.pbft_j) * 100.0;
+        assert!((ratio - r.reduction_pct).abs() < 1.0, "{ratio:.1} vs {}", r.reduction_pct);
+        assert!(r.run_range.0 <= r.reduction_pct && r.reduction_pct <= r.run_range.1);
+        assert_eq!((r.n, r.k), (100, 61), "the default configuration");
+        assert!(dec(&r.summary()).contains("−%52,8 ± 0,3"));
     }
 
     #[test]
