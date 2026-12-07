@@ -1,6 +1,7 @@
 {
   "name": "greenconsensus-contracts",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "compile": "node compile.mjs",
