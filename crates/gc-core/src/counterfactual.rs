@@ -14,6 +14,7 @@
 //! arms, the net grid position differs only by losses, so the honest CO2 benefit of sharing is small. Both are shown.
 
 use crate::city::EF_GRID;
+use crate::money::{self, CommunityMoney, HomeDay};
 use crate::sim::Sim;
 use serde::Serialize;
 
@@ -42,10 +43,15 @@ pub struct Arm {
 pub struct HomeRow {
     pub id: String,
     pub has_pv: bool,
+    /// The home's own load for the day (the same in both arms).
+    pub load_kwh: f64,
     pub import_with_kwh: f64,
     pub import_without_kwh: f64,
     pub export_with_kwh: f64,
     pub export_without_kwh: f64,
+    /// Energy sent to and received from neighbours with sharing on (kWh for the day).
+    pub shared_out_kwh: f64,
+    pub shared_in_kwh: f64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -62,11 +68,13 @@ pub struct SharingImpact {
     pub co2_imports_avoided_kg: f64,
     pub co2_net_kg: f64,
     pub grid_factor_g_per_kwh: f64,
+    /// The same two days in lira under the Turkish residential rules (monthly netting, tariff of April 2026).
+    pub money: CommunityMoney,
     pub notes: Vec<&'static str>,
 }
 
 /// One day (00:00 to just before midnight) in 5-minute steps; `sharing` switches the community allocation.
-fn run_arm(seed: u64, scenario_id: &str, sharing: bool) -> (Arm, Vec<(String, bool, f64, f64)>) {
+fn run_arm(seed: u64, scenario_id: &str, sharing: bool) -> (Arm, Vec<(String, bool, f64, f64, f64, f64, f64)>) {
     let mut s = Sim::new(seed, 0.0);
     let _ = s.set_scenario(scenario_id);
     s.community_sharing = sharing;
@@ -93,7 +101,7 @@ fn run_arm(seed: u64, scenario_id: &str, sharing: bool) -> (Arm, Vec<(String, bo
         self_sufficiency_pct: if d.load_kwh > 0.0 { (1.0 - d.import_kwh / d.load_kwh) * 100.0 } else { 0.0 },
         local_use_pct: if generation > 0.0 { (1.0 - d.export_kwh / generation) * 100.0 } else { 0.0 },
     };
-    let homes = s.homes.iter().zip(s.st.iter()).map(|(h, st)| (h.id.clone(), h.pv_kwp > 0.0, st.today.import_kwh, st.today.export_kwh)).collect();
+    let homes = s.homes.iter().zip(s.st.iter()).map(|(h, st)| (h.id.clone(), h.pv_kwp > 0.0, st.today.import_kwh, st.today.export_kwh, st.today.load_kwh, st.today.shared_out_kwh, st.today.shared_in_kwh)).collect();
     (arm, homes)
 }
 
@@ -108,11 +116,17 @@ pub fn sharing_impact(seed: u64, scenario_id: &str) -> SharingImpact {
     let (with, hw) = run_arm(seed, &scenario, true);
     let (without, hn) = run_arm(seed, &scenario, false);
     let paired_ok = (with.load_kwh - without.load_kwh).abs() < 1e-6 * with.load_kwh.max(1.0) && (with.generation_kwh - without.generation_kwh).abs() < 1e-6 * with.generation_kwh.max(1.0);
-    let homes = hw
+    let homes: Vec<HomeRow> = hw
         .iter()
         .zip(hn.iter())
-        .map(|(a, b)| HomeRow { id: a.0.clone(), has_pv: a.1, import_with_kwh: a.2, import_without_kwh: b.2, export_with_kwh: a.3, export_without_kwh: b.3 })
+        .map(|(a, b)| HomeRow { id: a.0.clone(), has_pv: a.1, load_kwh: a.4, import_with_kwh: a.2, import_without_kwh: b.2, export_with_kwh: a.3, export_without_kwh: b.3, shared_out_kwh: a.5, shared_in_kwh: a.6 })
         .collect();
+    let money = money::community(
+        &homes
+            .iter()
+            .map(|h| HomeDay { id: h.id.clone(), has_pv: h.has_pv, load_kwh: h.load_kwh, import_without_kwh: h.import_without_kwh, export_without_kwh: h.export_without_kwh, import_with_kwh: h.import_with_kwh, export_with_kwh: h.export_with_kwh, shared_out_kwh: h.shared_out_kwh, shared_in_kwh: h.shared_in_kwh })
+            .collect::<Vec<_>>(),
+    );
     let ef = EF_GRID;
     let co2_imports_avoided_kg = (without.import_kwh - with.import_kwh) * ef;
     let net = |a: &Arm| a.import_kwh - a.export_kwh - a.storage_change_kwh;
@@ -127,10 +141,11 @@ pub fn sharing_impact(seed: u64, scenario_id: &str) -> SharingImpact {
         co2_imports_avoided_kg,
         co2_net_kg,
         grid_factor_g_per_kwh: ef * 1000.0,
+        money,
         notes: vec![
             "Eşleşmiş karşı-senaryo: aynı tohum, hava, evler, cihazlar ve seferler; tek fark topluluk paylaşımının kapalı olması. Paylaşımsızda evler kendi güneşini, bataryasını ve aracını yine kullanır; fazla ve açık ihtiyaç doğrudan şebekeyle yapılır, topluluk bataryası ve komşuya aktarım yoktur.",
             "Üretim ve yük iki kolda aynıdır; bu yüzden net şebeke konumu (içe − dışa, bataryalarda kalan enerji düzeltilmiş) yalnızca kayıplar kadar farklıdır. 'Önlenen ithalat' CO₂'si paylaşıma tüm ithal edilmeyen kWh'yi yazar (platformun sayma biçimi); net görünüm dürüst olandır. Paylaşım hat ve dönüşüm kayıplarını artırdığı için net CO₂ faydası sıfıra yakındır, hatta eksi olabilir.",
-            "Şebeke tarifesi ve fiyat yok: parasal fayda hesaplanmadı. Paylaşımın asıl değeri şebeke trafosunun yükünü ve içeri/dışarı akışı azaltmak olabilir; bu hesap onu sayar, parayı değil.",
+            "Bu karşılaştırma enerjiyi sayar, parayı değil; TL karşılığı aynı iki günün üstüne Türkiye mesken kurallarıyla ayrıca hesaplanır (`money`). Komşuya doğrudan satış Türkiye'de yasal değildir, paylaşımın parasal değeri yalnız yasal bir havuz (ortak sayaç, kooperatif) kurulursa vardır.",
             "Bir simüle gün (Kasım, Ankara hava modeli); mevsim ve hava senaryosuna göre sonuç değişir.",
         ],
     }
@@ -176,6 +191,22 @@ mod tests {
         assert!(nopv.iter().any(|h| h.import_with_kwh < h.import_without_kwh - 0.01), "someone without PV gets energy from neighbours");
         assert!(r.homes.iter().any(|h| h.has_pv && h.export_with_kwh < h.export_without_kwh - 0.01), "someone with PV sends surplus to neighbours");
         assert_eq!(r.homes.len(), 20);
+    }
+
+    #[test]
+    fn the_money_view_is_built_from_the_same_two_days_and_closes() {
+        let r = sharing_impact(7, "clear");
+        let m = &r.money;
+        assert_eq!(m.homes.len(), 20);
+        // every home's own-system saving splits into purchases avoided plus surplus income
+        for h in &m.homes {
+            assert!((h.base_tl - h.own_tl - (h.avoided_tl + h.surplus_tl)).abs() < 1e-6, "{}", h.id);
+        }
+        // a PV system never raises a bill above the no-PV bill, and homes without PV and sharing off pay the base bill
+        assert!(m.own_tl <= m.base_tl + 1e-6);
+        assert!(m.homes.iter().filter(|h| !h.has_pv).all(|h| (h.base_tl - h.own_tl).abs() < 1e-6));
+        // pooling moves kWh from a lost surplus credit to an avoided purchase, so the group does not lose by it
+        assert!(r.with.shared_kwh > 1.0 && m.sharing_gain_tl > 0.0, "gain {}", m.sharing_gain_tl);
     }
 
     #[test]

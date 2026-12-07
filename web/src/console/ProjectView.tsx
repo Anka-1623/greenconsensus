@@ -147,7 +147,7 @@ export function ProjectView({ top, go }: { top: ReactNode; go: (v: ViewId) => vo
             <div key={r.id} id={`ref-${r.id}`} className="ref">
               <b>[{r.id}] {r.cite}</b>
               <div><i>Kullanım:</i> {r.used}</div>
-              <div className="chk"><i>Doğrulama (28 Kas 2026):</i> {r.checked}</div>
+              <div className="chk"><i>Doğrulama:</i> {r.checked}</div>
               <a href={r.url} target="_blank" rel="noopener noreferrer">{r.url}</a>
             </div>
           ))}

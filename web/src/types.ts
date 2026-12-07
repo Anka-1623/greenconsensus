@@ -516,10 +516,38 @@ export interface SharingImpact {
   with: SharingArm
   without: SharingArm
   paired_ok: boolean
-  homes: { id: string; has_pv: boolean; import_with_kwh: number; import_without_kwh: number; export_with_kwh: number; export_without_kwh: number }[]
+  homes: { id: string; has_pv: boolean; load_kwh: number; import_with_kwh: number; import_without_kwh: number; export_with_kwh: number; export_without_kwh: number; shared_out_kwh: number; shared_in_kwh: number }[]
   co2_imports_avoided_kg: number
   co2_net_kg: number
   grid_factor_g_per_kwh: number
+  money: CommunityMoney
+  notes: string[]
+}
+
+/** The same paired days in lira under the Turkish residential rules (monthly netting, EPDK table of April 2026). */
+export interface HomeMoney {
+  id: string
+  has_pv: boolean
+  base_tl: number
+  own_tl: number
+  shared_tl: number
+  settle_tl: number
+  avoided_tl: number
+  surplus_tl: number
+}
+export interface CommunityMoney {
+  tariff: { energy_low_kr: number; energy_high_kr: number; distribution_kr: number; tier_kwh_per_day: number; feed_in_fee_kr: number; days: number }
+  homes: HomeMoney[]
+  base_tl: number
+  own_tl: number
+  shared_tl: number
+  avoided_tl: number
+  surplus_tl: number
+  internal_price_kr: number
+  sharing_gain_tl: number
+  margin_low_kr: number
+  margin_high_kr: number
+  per_kwh: { label: string; kr: number | null; basis: string }[]
   notes: string[]
 }
 
