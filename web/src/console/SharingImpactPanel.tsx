@@ -4,6 +4,7 @@ import { n } from '../format'
 import type { SharingImpact } from '../types'
 import { apiFetch } from '../session'
 import { Panel } from './views'
+import { HomeMoneyPanel } from './HomeMoneyPanel'
 
 const SCEN: [string, string][] = [['clear', 'Açık gün'], ['cloudy', 'Parçalı bulutlu'], ['windy', 'Kapalı ve rüzgârlı'], ['cold', 'Soğuk ve açık']]
 
@@ -34,6 +35,7 @@ export function SharingImpactPanel({ scenario }: { scenario: string }) {
   const d = (a: number, b: number) => `${b < a ? '−' : '+'}%${n(Math.abs((b / Math.max(a, 1e-9) - 1) * 100), 0)}`
   const homes = r ? [...r.homes].sort((a, b) => b.import_without_kwh - b.import_with_kwh - (a.import_without_kwh - a.import_with_kwh)) : []
   return (
+    <>
     <Panel
       title="Paylaşımın etkisi · aynı gün, paylaşımsız karşı-senaryo"
       right={
@@ -60,7 +62,7 @@ export function SharingImpactPanel({ scenario }: { scenario: string }) {
             </tbody>
           </table>
           <div className="note" style={{ marginTop: 6 }}>
-            <b>Sonuç:</b> paylaşım şebeke ile alışverişi ve zirve çekişi belirgin biçimde azaltır, kendine yeterliliği artırır. Ama <b>enerji tasarrufu getirmez</b>: üretim ve yük iki kolda aynıdır, net fark yalnızca kayıplardır ve paylaşım kayıpları <b>artırır</b>. Bu yüzden "önlenen CO₂" iddiası sayma biçimine bağlıdır: ithalat sayılırsa {n(r.co2_imports_avoided_kg, 0)} kg görünür, net ise {n(r.co2_net_kg, 1)} kg. Değeri para olarak hesaplamadık (tarife yok).
+            <b>Sonuç:</b> paylaşım şebeke ile alışverişi ve zirve çekişi belirgin biçimde azaltır, kendine yeterliliği artırır. Ama <b>enerji tasarrufu getirmez</b>: üretim ve yük iki kolda aynıdır, net fark yalnızca kayıplardır ve paylaşım kayıpları <b>artırır</b>. Bu yüzden "önlenen CO₂" iddiası sayma biçimine bağlıdır: ithalat sayılırsa {n(r.co2_imports_avoided_kg, 0)} kg görünür, net ise {n(r.co2_net_kg, 1)} kg. Parasal karşılığı aşağıdaki Ev kazancı bölümünde, Türkiye mesken kurallarıyla ayrıca hesaplandı.
           </div>
           <table style={{ marginTop: 8, opacity: busy ? 0.5 : 1 }}>
             <thead><tr><th>Ev (en çok yararlanan önce)</th><th>Çatı GES</th><th className="num">Alınan: paylaşımsız → paylaşımlı</th><th className="num">Verilen: paylaşımsız → paylaşımlı</th></tr></thead>
@@ -78,5 +80,7 @@ export function SharingImpactPanel({ scenario }: { scenario: string }) {
         </>
       )}
     </Panel>
+    {r && <HomeMoneyPanel r={r} scenario={sc} busy={busy} />}
+    </>
   )
 }

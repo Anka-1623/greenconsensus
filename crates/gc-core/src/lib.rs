@@ -10,6 +10,7 @@ pub mod counterfactual;
 pub mod consensus;
 pub mod ledger;
 pub mod linear;
+pub mod money;
 pub mod rapl;
 pub mod sim;
 pub mod scale;

@@ -89,7 +89,7 @@ pub struct Reference {
     pub url: &'static str,
     /// What this project takes from it.
     pub used: &'static str,
-    /// How the reference was checked while preparing this report (28 Nov 2026).
+    /// How the reference was checked while preparing this report (each note carries its own date).
     pub checked: &'static str,
 }
 
@@ -184,6 +184,20 @@ pub const REFERENCES: &[Reference] = &[
         url: "https://www.dailysabah.com/business/economy/turkiye-lowers-electricity-subsidy-limit-affecting-65m-households",
         used: "Simüle ev yüklerinin büyüklüğünü Türkiye'deki mesken tüketim dağılımıyla karşılaştırmak (limitleri aşan abone payı).",
         checked: "İki haber sayfası okundu; rakamlar EPDK'ya atfediliyor, EPDK kurul kararının kendisi okunmadı. Ortalama hane tüketimi için resmî bir sayı bulunamadı.",
+    },
+    Reference {
+        id: "K14",
+        cite: "Elektrik Piyasasında Lisanssız Elektrik Üretim Yönetmeliği, 19/10/2026 tarihli birleşik metin (RG 19/10/2026-33405 ve RG 2/4/2026-33212 değişiklikleri işlenmiş); uygulama usulü EPDK Kurul Kararı 14531 (30/4/2026, RG 5/5/2026-33244).",
+        url: "https://www.alomaliye.com/wp-content/uploads/2019/05/elektrik-piy-lisanssiz-19-10-2026.pdf",
+        used: "Türkiye'de bir hanenin elektrik geliri: mesken aboneliği için aylık mahsuplaşma (md. 26/1, 26/20), mahsuplaşma sonrası fazlanın görevli tedarik şirketince 10 yıl alınması (md. 26/4), yalnız mesken tüketim tesislerinde fazla fiyatının yüksek kademe tarifeden belirlenmesi (md. 28/11), ikili anlaşmanın yasak olması (md. 24/5), üretimin yalnız aynı kişiye ait tesiste tüketilmesi (md. 28/1), ortak sayaçla tüketim birleştirme ve kooperatif (md. 29), depodan verilen enerjiye ödeme yapılmaması.",
+        checked: "Birleşik metin (PDF) 7 Aralık 2026'da bu çalışmada indirilip ilgili maddeleri okundu. Resmî Gazete'nin kendisi ve mevzuat.gov.tr okunmadı: üçüncü taraf bir sitedeki birleşik metindir. Mesken özelinde EPDK Kurul Kararı 14531'in metni okunmadı. Hukuki görüş değildir.",
+    },
+    Reference {
+        id: "K15",
+        cite: "EPDK elektrik tarife tablosu, 4 Nisan 2026 (Kurul Kararı 14461): mesken AG tek terimli aktif enerji 49,4065 kr/kWh (günlük ort. 8 kWh'e kadar) ve 189,5808 kr/kWh (üstü), dağıtım bedeli 242,49 kr/kWh, vergiler hariç; veriş yönlü dağıtım bedeli Lisanssız Üretici-2 65,6008 kr/kWh.",
+        url: "https://gesatlasi.com.tr/rehber/elektrik-tarifesi-nasil-okunur",
+        used: "Hane faturası ve fazla elektrik geliri hesabındaki tarife (Enerji paylaşımı ekranı, Ev kazancı bölümü): düşük kademe 291,90, yüksek kademe 432,07, net fazla 123,98 kr/kWh.",
+        checked: "EPDK'nın tablo dosyası açılamadı. Enerji bedelleri iki ikincil kaynakta tutarlı (Çatı GES Atlası; Enerji Ekonomisi haberi EPDK'ya atıfla, 4 Nisan 2026 %25 zam), dağıtım bedeli 242,49 EPDK endeksini yansıtan hakedis.org tablosuyla örtüşüyor (Nisan–Aralık 2026 aynı). 65,6008 kr/kWh veriş bedeli yalnız ikincil kaynaklarda var ve iki haber bu bedelin düşüşünü (208,1 → 65,6) 10 yılını dolduran tesisler için anlatıyor: mesken yeni tesis için geçerliliği doğrulanmadı. Temmuz/Ekim 2026 güncellemesinde enerji bedelinin değişip değişmediği doğrulanmadı.",
     },
 ];
 
@@ -339,9 +353,10 @@ pub fn limits(s: &Sim) -> Vec<Item> {
         item("L7", "ölçüldü", &[], "Enerji farkındalıklı lider seçimi, bu tasarımda toplam enerjiyi azaltmaz: lider yalnızca öneriyi ve onay sertifikasını imzalar, bu bloğun CPU işinin binde birinden azdır (Vaat V7'deki ölçüm). Deneydeki azalma komite boyutundan (uyarlanabilir k) gelir; bu fikir (komite örnekleme) literatürde bilinir. Enerji farkındalığının anlamlı olması için liderin ya da görev planlamasının daha büyük bir iş payı taşıması gerekir (ör. toplayıcı lider, blok zamanlaması); bu ölçülmedi."),
         item("L8", "hesaplandı", &[], security_limit(s)),
         item("L9", "ölçüldü", &["K5"], "Referans, mesajı n² ile büyüyen klasik PBFT referansıdır; bu referansa karşı herhangi bir küçük komite kazanır. Modern doğrusal BFT protokolleri (HotStuff gibi) oyları lider üzerinden topladığı için blok başına çok daha az mesaj gönderir; GreenConsensus mesaj avantajı bu referansta yoktur (Vaat V8). CPU karşılaştırması imza şemasına bağlıdır: Ed25519 imzaları toplanamadığından doğrusal protokol de q imza doğrular; toplu imza (BLS) için yalnızca bir model (varsayım) var, pairing maliyeti ölçülmedi. GreenConsensus CPU azalması, sertifikanın komite dışındaki düğümlerce doğrulanması dahil edildiğinde daha küçüktür."),
-        item("L10", "hesaplandı", &["K1", "K2"], "Enerji paylaşımının faydası paylaşımsız bir karşı-senaryoyla ölçülür (Enerji paylaşımı ekranı, aynı gün iki kez simüle edilir): paylaşım şebekeyle alışverişi ve zirve çekişi azaltır, kendine yeterliliği artırır, ama üretim ve yük aynı kaldığından enerji tasarrufu getirmez ve hat kayıplarını artırır. Bu yüzden önlenen CO₂ yalnızca ithal edilmeyen kWh sayıldığında görünür; net (ithalat − ihracat, bataryada kalan düzeltilmiş) kazanç kayıplardan ibarettir ve sıfıra yakındır. Parasal fayda hesaplanmadı (tarife yok)."),
+        item("L10", "hesaplandı", &["K1", "K2"], "Enerji paylaşımının faydası paylaşımsız bir karşı-senaryoyla ölçülür (Enerji paylaşımı ekranı, aynı gün iki kez simüle edilir): paylaşım şebekeyle alışverişi ve zirve çekişi azaltır, kendine yeterliliği artırır, ama üretim ve yük aynı kaldığından enerji tasarrufu getirmez ve hat kayıplarını artırır. Bu yüzden önlenen CO₂ yalnızca ithal edilmeyen kWh sayıldığında görünür; net (ithalat − ihracat, bataryada kalan düzeltilmiş) kazanç kayıplardan ibarettir ve sıfıra yakındır. Parasal karşılığı ayrıca, Türkiye mesken kurallarıyla hesaplanır (L13)."),
         item("L11", "hesaplandı", &["K11", "K12", "K13"], validation_limit(s)),
         item("L12", "model", &[], "Konsensüsün kendi enerjisi, bu ölçekte yönettiği enerjiye göre ihmal edilebilir: demo boyutunda (100 doğrulayıcı, 15 dk blok) aktif CPU enerjisi günde bir Wh'in çok altındadır, yönetilen enerjinin milyonda biri mertebesindedir ve cihazların boşta çekişi bunun çok üstündedir (Ölçek analizi, Konsensüs ekranı; güç değeri varsayımdır, RAPL yok). Komitenin tasarrufu ancak çok büyük havuz ve yüksek blok hızında görünür olur. Bu yüzden konsensüs tasarrufu bu ürünün değer önerisi değildir; araştırma bileşenidir."),
+        item("L13", "model", &["K14", "K15"], "Ev kazancı (TL) bir model hesabıdır, fatura değildir: tek simüle gün (Kasım) 30 gün tekrarlanır; aylık mahsuplaşmada yalnız aylık net önemlidir, bu yüzden meskende yük kaydırma ve gün içi batarya faturaya para yazmaz. Tarife EPDK 4 Nisan 2026 mesken tablosudur, vergiler hariç ve ikincil kaynaklıdır (K15). Komşuya doğrudan satış yasal değildir (K14 md. 24/5, 28/1): komşular arası paylaşımın parası yalnız yasal bir havuz (ortak sayaç, kooperatif) kurulursa vardır ve havuzun içindeki iç fiyat (veren ile alan arasında) bir varsayımdır. Simüle evler Türkiye ortalamasından büyük yüklüdür (L11), mutlak TL değil oranlar anlamlıdır; 'kapalı ve rüzgârlı' senaryosunda rüzgâr gerçek verinin çok üstünde olduğu için TL sayısı şişiktir. Saatlik mahsuplaşma (mesken dışı) hesaplanmadı."),
     ]
 }
 
@@ -616,6 +631,6 @@ mod tests {
         for r in REFERENCES {
             assert!(r.url.starts_with("https://"), "{}", r.id);
         }
-        assert!(reference("K1").is_some() && reference("K10").is_some());
+        assert!(reference("K1").is_some() && reference("K10").is_some() && reference("K14").is_some() && reference("K15").is_some());
     }
 }

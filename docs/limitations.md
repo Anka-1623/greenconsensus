@@ -20,6 +20,7 @@ The numbering matches the limit list in the app (written in Turkish in [`sources
 | L10 | Sharing changes grid flows and peaks; it does not save energy. "Avoided CO₂" appears only when imports alone are counted. |
 | L11 | Checked against PVGIS: PV matches, wind scenarios do not, temperatures are mild. Household loads checked against six metered homes and the Turkish consumption distribution: the evening peak is too strong, the load and the heat pumps too large. Building loads are unverified. |
 | L12 | At this scale consensus energy is negligible next to the energy it manages. |
+| L13 | The household lira figures ([household-money.md](household-money.md)) are a model, not a bill: one November day repeated for 30 days, April 2026 tariff from secondary sources, taxes left out, the pool's internal price assumed. Hourly netting (non-residential) is not modelled. |
 
 Also: some references were not read in full (see below), and energy was measured only as **CPU package energy on one laptop** (RAPL, 6 December 2026: −52.8%), not as network or whole-system energy.
 
@@ -66,6 +67,8 @@ Full entries, with what was taken from each and how it was checked, are in [`sou
 | K11 | PVGIS, EU Joint Research Centre | weather and PV comparison | data fetched with [`fetch_pvgis.py`](../scripts/fetch_pvgis.py) |
 | K12 | Open Power System Data (2020), *Household Data* 2020-04-15 (CoSSMic, ISC Konstanz), CC-BY 4.0 | household load comparison (six metered homes) | CSV downloaded with [`fetch_household_load.py`](../scripts/fetch_household_load.py); meter layout checked on the data |
 | K13 | EPDK residential consumption limits: 4 000 kWh for 2026 (CNBC-e, 31 Oct 2025), 3 000 kWh for 2027 (Daily Sabah, 30 Oct 2026) | size of the household load against Türkiye | two news pages read; the EPDK board decision itself was not read |
+| K14 | *Lisanssız Elektrik Üretim Yönetmeliği*, consolidated text of 19 Oct 2026; EPDK Board Decision 14531 (30 Apr 2026) | monthly netting, surplus price, no sale to neighbours, pooling | articles read in a third-party copy; the Resmî Gazete itself and the decision 14531 text were not read |
+| K15 | EPDK electricity tariff table of 4 Apr 2026 (Board Decision 14461), residential single-term | tariff for the household lira figures | table file not opened; energy charges agree across two secondary sources, distribution fee agrees with the EPDK index; export fee only secondary |
 
 ## Open work
 

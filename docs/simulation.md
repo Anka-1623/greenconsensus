@@ -46,7 +46,7 @@ One simulated day per scenario, native engine, without → with sharing:
 | Overcast, windy | 726 → 69 (−90%) | 837 → 85 (−90%) | 17% → 92% | 105 → 66 kW | 16.1 → 37.9 |
 | Cold, clear | 947 → 623 (−34%) | 458 → 148 (−68%) | 20% → 47% | 124 → 121 kW | 17.8 → 22.0 |
 
-**Finding.** Sharing reduces grid exchange and the transformer peak, but **saves no energy**: generation and load are the same, and line losses *rise*. So "avoided CO₂" depends on how you count. Counting every kWh not imported gives 60–120 kg per day; netting imports against exports and correcting for energy left in batteries gives about zero. The value of sharing here is in **grid flows and peak load**. Money was not computed, as there is no tariff model.
+**Finding.** Sharing reduces grid exchange and the transformer peak, but **saves no energy**: generation and load are the same, and line losses *rise*. So "avoided CO₂" depends on how you count. Counting every kWh not imported gives 60–120 kg per day; netting imports against exports and correcting for energy left in batteries gives about zero. The value of sharing here is in **grid flows and peak load**. Its lira value under the Turkish residential rules is on a [separate page](household-money.md): a home cannot sell to a neighbour in Türkiye, so the value exists only inside a legal pool.
 
 The windy scenario assumes far more wind than the location has (see [below](#checked-against-real-data)).
 

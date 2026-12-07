@@ -102,7 +102,7 @@ Full method and tables: [**docs/consensus.md**](docs/consensus.md).
   <img src="docs/img/sharing.svg" width="100%" alt="Self-sufficiency rises from about 20 percent without sharing to 47 to 92 percent with sharing, depending on the weather scenario.">
 </picture>
 
-Sharing cuts grid imports by **34–90%** and lowers the neighbourhood's peak load. It does **not** save energy: generation and consumption are unchanged and line losses go up, so the net CO₂ effect is about zero. Details: [docs/simulation.md](docs/simulation.md#what-does-sharing-add).
+Sharing cuts grid imports by **34–90%** and lowers the neighbourhood's peak load. It does **not** save energy: generation and consumption are unchanged and line losses go up, so the net CO₂ effect is about zero. Details: [docs/simulation.md](docs/simulation.md#what-does-sharing-add). What a *household* earns under Turkish rules (no sale to neighbours, monthly netting, a kWh used is worth 2.4 to 3.5 times a kWh sold): [docs/household-money.md](docs/household-money.md).
 
 ---
 
@@ -9135,7 +9135,8 @@ Docker, deployment and settings: [docs/running.md](docs/running.md).
 | [**Consensus**](docs/consensus.md) | protocol, committee size, security analysis, fair baselines, scale, ledger |
 | [**Architecture**](docs/architecture.md) | code layout, data flow, API, sessions, WebAssembly, design decisions |
 | [**Running**](docs/running.md) | local setup, environment variables, deployment, tests, figures |
-| [**Limitations and sources**](docs/limitations.md) | what this does *not* show, CO₂ factors, references K1–K13 |
+| [**Limitations and sources**](docs/limitations.md) | what this does *not* show, CO₂ factors, references K1–K15 |
+| [**Household money**](docs/household-money.md) | what a home earns under Turkish rules: monthly netting, no sale to neighbours, tariff in lira |
 | [**Fuji anchoring**](docs/fuji.md) | the testnet contract, wallets, security limits |
 
 ---

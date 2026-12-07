@@ -185,7 +185,7 @@ impl Pdf {
                 self.need(26.0);
                 self.para_sized(&format!("[{}] {}", r.id, r.cite), 8.0, 112, 0x17181A, true);
                 self.para_sized(&format!("Kullanım: {}", r.used), 7.6, 118, 0x3A3F47, false);
-                self.para_sized(&format!("Doğrulama (28 Kas 2026): {}", r.checked), 7.6, 118, 0x6B6F76, false);
+                self.para_sized(&format!("Doğrulama: {}", r.checked), 7.6, 118, 0x6B6F76, false);
                 self.para_sized(r.url, 7.0, 135, 0x2B6CB0, false);
             }
         }
@@ -398,11 +398,33 @@ fn daily(s: &Sim, stamp: &str) -> Result<Vec<u8>, String> {
     );
     p.para(&format!(
         "CO₂ ({} g/kWh): alınmayan ithalat sayılırsa {} kg önlenmiş görünür (platformun sayma biçimi); net görünümde (ithalat − ihracat, bataryada kalan enerji düzeltilmiş) fark {} kg. Üretim ve yük aynı olduğundan net fark yalnızca kayıplardır ve paylaşım \
-         kayıpları artırır; yani paylaşımın değeri enerji tasarrufu değil, şebeke ile alışverişi ve zirve çekişi azaltmaktır. Para hesaplanmadı (tarife yok).",
+         kayıpları artırır; yani paylaşımın değeri enerji tasarrufu değil, şebeke ile alışverişi ve zirve çekişi azaltmaktır.",
         tr(sh.grid_factor_g_per_kwh, 1),
         tr(sh.co2_imports_avoided_kg, 0),
         tr(sh.co2_net_kg, 1)
     ));
+    // the same two days in lira under the Turkish residential rules (monthly netting, EPDK April 2026 table)
+    let mn = &sh.money;
+    let kr = |v: f64| tr(v / 100.0, 2);
+    p.h2("Ev kazancı (Türkiye mesken kuralları, model)");
+    p.para(&format!(
+        "Türkiye'de bir hane elektriğini komşusuna satamaz: ikili anlaşma yapılamaz, üretim yalnız aynı kişiye ait tesiste tüketilir. Meskende mahsuplaşma aylıktır, gün içi saat faturaya yazmaz. \
+         Bir kWh çatıdan kendi tüketimini karşılarsa {} TL (düşük kademe) ya da {} TL (yüksek kademe) değerindedir; ay sonunda net fazla olarak şebekeye satılırsa {} TL (vergiler hariç, EPDK 4 Nisan 2026 tablosu, ikincil kaynak).",
+        kr(mn.tariff.low_kr()),
+        kr(mn.tariff.high_kr()),
+        kr(mn.tariff.surplus_kr())
+    ));
+    p.table(
+        &[("20 evin toplam faturası, 30 gün (TL)", 90.0), ("TL", 40.0)],
+        &[
+            vec!["GES, batarya ve paylaşım yokken".into(), tr(mn.base_tl, 0)],
+            vec!["Kendi sistemleriyle (bugünkü hukuk)".into(), tr(mn.own_tl, 0)],
+            vec!["   bunun tasarrufu: çatıdan alınmayan fatura".into(), tr(mn.avoided_tl, 0)],
+            vec!["   bunun tasarrufu: net fazlanın satış geliri".into(), tr(mn.surplus_tl, 0)],
+            vec!["Yasal havuzla (ortak sayaç ya da kooperatif; varsayım)".into(), tr(mn.shared_tl, 0)],
+        ],
+    );
+    p.para("Bir simüle gün (Kasım) 30 gün tekrarlanmıştır; yaz ayları çok farklıdır. Simüle evler Türkiye ortalamasından büyük yüklüdür: mutlak TL değil oranlar anlamlıdır. Havuzun içindeki iç fiyat kanunla belirlenmez, varsayımdır ve toplamı değiştirmez. Vergiler eklenmedi. Fatura değildir, hukuki görüş değildir.");
     p.h2("Trafo ve kayıt defteri");
     let (ok, bad) = s.ledger.verify();
     let tr_kva = (s.import_kw - s.export_kw).abs() / 0.95;
@@ -416,7 +438,7 @@ fn daily(s: &Sim, stamp: &str) -> Result<Vec<u8>, String> {
         s.ledger.next_tx,
         if ok { "doğrulandı".to_string() } else { format!("{:?}. blokta bozuk", bad) }
     ));
-    p.references(&["K1", "K2", "K3", "K4"]);
+    p.references(&["K1", "K2", "K3", "K4", "K14", "K15"]);
     p.finish()
 }
 
