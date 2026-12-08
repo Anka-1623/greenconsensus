@@ -81,6 +81,8 @@ Full entries, with what was taken from each and how it was checked, are in [`sou
 
 ## Third-party components
 
+The project's own code, models, figures and text are all rights reserved ([LICENSE](../LICENSE)). The components below were made by others and keep their own licences.
+
 - **DejaVu Sans**, embedded in PDF reports: [licence](../crates/gc-api/assets/DEJAVU-LICENSE.txt).
 - **printpdf 0.7.0** (MIT), patched to compile for the browser: [what changed](../vendor/printpdf/PATCH.md), licence in `vendor/printpdf/LICENSE`. Its ICC profile (`CoatedFOGRA39.icc`) ships with it.
 - Rust and npm dependencies are pinned in `Cargo.lock` and `web/package-lock.json` under their own licences.

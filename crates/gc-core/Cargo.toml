@@ -3,7 +3,8 @@ name = "gc-core"
 description = "GreenConsensus simulation engine: microgrid, energy sharing, hash-chained ledger, consensus lab"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 
 [dependencies]
 serde.workspace = true

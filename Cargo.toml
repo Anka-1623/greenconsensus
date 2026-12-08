@@ -5,7 +5,8 @@ members = ["crates/gc-core", "crates/gc-api", "crates/gc-wasm", "crates/gc-serve
 [workspace.package]
 edition = "2021"
 version = "0.1.0"
-license = "MIT"
+license-file = "LICENSE"
+publish = false
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

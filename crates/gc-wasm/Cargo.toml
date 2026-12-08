@@ -3,7 +3,8 @@ name = "gc-wasm"
 description = "GreenConsensus engine for the browser: the same Rust simulation, compiled to WebAssembly, one independent instance per page"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]

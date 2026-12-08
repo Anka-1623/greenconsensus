@@ -9150,6 +9150,10 @@ Docker, deployment and settings: [docs/running.md](docs/running.md).
 
 The full list is in [docs/limitations.md](docs/limitations.md).
 
+## Licence
+
+**All rights reserved.** This repository is public so that the project can be read and evaluated, not so that it can be reused. Without the authors' written permission you may not use, run, copy, modify, host, redistribute or build on any part of it, and you may not use it to train or evaluate machine-learning models. Reading the code and opening the live demo are fine. See [LICENSE](LICENSE). Third-party components (fonts, printpdf, Rust and npm packages, datasets) keep their own licences, listed in [docs/limitations.md](docs/limitations.md#third-party-components).
+
 ---
 
-<sub>Built for the <i>Hackat10 Climate Change Hackathon</i>. It is not a product of, affiliated with, or endorsed by the organisers (Enerjisa, EduCat Skills). PDF reports embed DejaVu Sans (<a href="crates/gc-api/assets/DEJAVU-LICENSE.txt">licence</a>); a patched copy of printpdf (MIT) lives in <a href="vendor/printpdf/PATCH.md">vendor/printpdf</a>. All 3D models were made for this project.</sub>
+<sub>Built for the <i>Hackat10 Climate Change Hackathon</i>. It is not a product of, affiliated with, or endorsed by the organisers (Enerjisa, EduCat Skills). PDF reports embed DejaVu Sans (<a href="crates/gc-api/assets/DEJAVU-LICENSE.txt">licence</a>); a patched copy of printpdf (MIT) lives in <a href="vendor/printpdf/PATCH.md">vendor/printpdf</a>. All 3D models were made for this project. Copyright © 2026 the GreenConsensus team, all rights reserved (<a href="LICENSE">LICENSE</a>).</sub>

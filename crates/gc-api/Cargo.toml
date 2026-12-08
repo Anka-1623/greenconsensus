@@ -3,7 +3,8 @@ name = "gc-api"
 description = "GreenConsensus API layer shared by the server and the in-browser (WebAssembly) engine: JSON views, PDF reports, operations on a Sim, and a transport-independent request router"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 
 [dependencies]
 gc-core = { path = "../gc-core" }

@@ -3,7 +3,8 @@ name = "gc-server"
 description = "GreenConsensus local API: live simulation over SSE, controls, consensus experiment, PDF reports"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 
 [dependencies]
 gc-core = { path = "../gc-core" }

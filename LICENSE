@@ -1,0 +1,103 @@
+GreenConsensus — Proprietary Licence (All Rights Reserved)
+
+Copyright (c) 2026 the GreenConsensus team. All rights reserved.
+
+This licence applies to this revision of the repository and to every later one.
+
+
+1. THE WORK
+
+"The Work" means everything in this repository that the GreenConsensus team
+("the Authors") wrote or made: the Rust simulation and consensus engine, the
+web application, the 3D models and scenes, the figures and images, the
+documentation and text, the smart-contract source (contracts/GreenLedger.sol),
+the data summaries the team produced, and the compiled WebAssembly package in
+web/src/wasm. The Authors own the Work.
+
+
+2. NO LICENCE IS GRANTED
+
+Nothing in this repository grants you any licence or permission to use the
+Work. Without the Authors' prior WRITTEN permission you may NOT:
+
+  - use or run the Work, in whole or in part, for any purpose, commercial or
+    not (including competitions, courses, theses, research, demos, pilots and
+    products);
+  - copy, modify, adapt, translate, merge or create derivative works from it;
+  - publish, distribute, sublicense, sell, rent or lend it;
+  - host, deploy or operate it, or any part of it, as a service or on another
+    site (a fork or mirror outside GitHub included);
+  - copy its code, models, figures, texts or numbers into another project,
+    document, video or presentation;
+  - use it to train, fine-tune or evaluate machine-learning models, or to build
+    datasets or code corpora;
+  - remove or change this notice.
+
+Making the repository public so that it can be read and evaluated does not
+grant any of these rights.
+
+
+3. WHAT IS ALLOWED
+
+Only the following, and only as stated:
+
+  a. Reading the source code in this repository in a web browser.
+  b. Forking the repository on GitHub, to the extent GitHub's Terms of Service
+     give every user that right for a public repository. A fork gains no
+     rights from this; Sections 2 and 4 apply to it in full.
+  c. Opening the hosted live demo in an ordinary web browser, as offered, to
+     look at it. This gives no right to the code, and does not allow
+     automated scraping, load testing or reselling access.
+
+
+4. THIRD-PARTY COMPONENTS
+
+This licence does not cover components made by others. They stay under their
+own licences, and nothing here limits the rights you have under those licences:
+
+  - DejaVu Sans fonts (crates/gc-api/assets/DEJAVU-LICENSE.txt);
+  - printpdf, patched copy (MIT; vendor/printpdf/LICENSE, vendor/printpdf/PATCH.md);
+  - Rust crates and npm packages pinned in Cargo.lock and the package-lock.json
+    files;
+  - data summaries derived from public datasets (PVGIS, Open Power System Data,
+    and others named in docs/limitations.md), under those datasets' terms.
+
+Names and marks of other organisations (Enerjisa, EduCat Skills, Avalanche,
+Power Ledger and others) belong to their owners. This project is not
+affiliated with them.
+
+
+5. EARLIER STATEMENTS
+
+Earlier revisions of Cargo.toml declared `license = "MIT"` as a placeholder.
+No licence text accompanied it and the Authors did not intend to grant it.
+This licence replaces that declaration.
+
+
+6. HOW TO ASK
+
+To ask for permission, contact the Authors through the GitHub account
+Anka-1623 (https://github.com/Anka-1623). Permission counts only if it is in
+writing and the Authors give it.
+
+
+7. NO WARRANTY
+
+THE WORK IS A RESEARCH PROTOTYPE, PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING FITNESS FOR A PARTICULAR PURPOSE. IT IS NOT
+FOR OPERATING REAL ENERGY SYSTEMS. THE AUTHORS ARE NOT LIABLE FOR ANY CLAIM OR
+DAMAGE ARISING FROM IT OR ITS USE.
+
+
+-----------------------------------------------------------------------------
+Türkçe özet (hukuki metin yukarıdaki İngilizce metindir):
+
+Tüm hakları saklıdır. Yazarların YAZILI izni olmadan bu projeyi hiçbir amaçla
+kullanamaz, çalıştıramaz, kopyalayamaz, değiştiremez, dağıtamaz, yayımlayamaz,
+başka yerde barındıramaz, başka bir projeye, belgeye, videoya ya da
+sunuma taşıyamaz, yapay zekâ modeli eğitmek veya veri kümesi oluşturmak için
+kullanamazsınız. Serbest olanlar yalnızca: kaynak kodu tarayıcıda okumak,
+GitHub koşullarının her kullanıcıya verdiği ölçüde GitHub içinde çatallamak
+(çatal ek hak getirmez) ve canlı demoyu tarayıcıda gezmektir. İzin için GitHub
+hesabı Anka-1623 üzerinden yazın. Başkalarının bileşenleri (yazı tipi,
+printpdf, Rust ve npm paketleri, veri kümeleri) kendi lisanslarında kalır.
